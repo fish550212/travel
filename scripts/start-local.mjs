@@ -8,9 +8,11 @@ import {DatabaseSync} from 'node:sqlite';
 import {api} from '../worker/api.mjs';
 import {previewMap} from './maps-preview.mjs';
 
-const local = new URL('http://127.0.0.1:3000');
+const local = new URL(`http://127.0.0.1:${process.env.YILAN_LOCAL_PORT ?? '3000'}`);
 const [mode, address] = process.argv.slice(2);
 const publicOrigin = mode === '--public-url' ? new URL(address) : null;
+const publicPort = Number(process.env.YILAN_PUBLIC_PORT ?? 3001);
+const publicReadOnly = process.env.YILAN_PUBLIC_READ_ONLY === '1';
 const remote = mode && !publicOrigin ? new URL(mode) : null;
 if (publicOrigin && (publicOrigin.protocol !== 'https:' ||
     publicOrigin.href !== publicOrigin.origin + '/')) {
@@ -24,7 +26,9 @@ if (remote && (remote.protocol !== 'https:' || !remote.hostname.endsWith('.ts.ne
 const root = new URL('../', import.meta.url);
 const data = new URL('data/', root);
 await mkdir(data, {recursive:true});
-const db = new DatabaseSync(fileURLToPath(new URL('yilan.sqlite', data)));
+const databaseName = process.env.YILAN_DATABASE_NAME ?? 'yilan.sqlite';
+if (!/^[a-z0-9_-]+\.sqlite$/i.test(databaseName)) throw new Error('Expected a SQLite filename.');
+const db = new DatabaseSync(fileURLToPath(new URL(databaseName, data)));
 const schema = await readFile(new URL('drizzle/0000_itinerary.sql', root), 'utf8');
 db.exec(schema.replace('CREATE TABLE', 'CREATE TABLE IF NOT EXISTS'));
 const DB = {
@@ -35,11 +39,18 @@ const DB = {
       bind(...values) {
         return {
           first: () => statement.get(...values),
+          all: () => ({results:statement.all(...values)}),
           run: () => ({meta:statement.run(...values)})
         };
       }
     };
   }
+};
+
+const apiEnv = {
+  DB,
+  YILAN_RESEND_API_KEY: process.env.YILAN_RESEND_API_KEY,
+  YILAN_RESET_FROM: process.env.YILAN_RESET_FROM
 };
 
 const html = 'text/html; charset=utf-8';
@@ -72,6 +83,7 @@ async function serve(incoming, outgoing, publicSite) {
     const viaTailscale = !publicSite && remote && typeof incoming.headers['tailscale-user-login'] === 'string' &&
       (incoming.headers.host === remote.host || forwarded === remote.host);
     const site = publicSite ? publicOrigin : viaTailscale ? remote : local;
+    const readOnly = publicSite && publicReadOnly;
     if (!publicSite && !viaTailscale && incoming.headers.host !== local.host) {
       outgoing.writeHead(403).end('Invalid host');
       return;
@@ -95,13 +107,16 @@ async function serve(incoming, outgoing, publicSite) {
         .end(JSON.stringify(result));
       return;
     }
-    if (['/api/trips', '/api/itinerary'].includes(url.pathname)) {
-      const options = {method:incoming.method, headers:incoming.headers};
+    const apiHeaders = new Headers(incoming.headers);
+    apiHeaders.delete('oai-authenticated-user-email');
+    const apiOptions = readOnly ? {includeExample:false,legacyReadOnly:true} : localApiOptions;
+    if (['/api/trips', '/api/itinerary', '/api/account', '/api/trip-share'].includes(url.pathname)) {
+      const options = {method:incoming.method, headers:apiHeaders};
       if (!['GET', 'HEAD'].includes(incoming.method)) {
         options.body = Readable.toWeb(incoming);
         options.duplex = 'half';
       }
-      const result = await api(new Request(url, options), {DB}, localApiOptions);
+      const result = await api(new Request(url, options), apiEnv, apiOptions);
       outgoing.writeHead(result.status, Object.fromEntries(result.headers));
       if (result.body) await pipeline(Readable.fromWeb(result.body), outgoing);
       else outgoing.end();
@@ -120,7 +135,8 @@ async function serve(incoming, outgoing, publicSite) {
       if (path === '/index.html') body = body.replace('data-cloud="false"', 'data-cloud="true"');
       if (path === '/code_artifact.html') {
         const dataUrl = new URL('/api/itinerary' + url.search, site);
-        const result = await api(new Request(dataUrl, {headers:incoming.headers}), {DB}, localApiOptions);
+        const result = await api(new Request(dataUrl, {headers:apiHeaders}), apiEnv,
+          apiOptions);
         if (result.ok) {
           const snapshot = await result.text();
           const {tripData} = JSON.parse(snapshot);
@@ -149,7 +165,7 @@ server.listen(Number(local.port), local.hostname, () => {
 });
 if (publicOrigin) {
   const publicServer = createServer((request, response) => serve(request, response, true));
-  publicServer.listen(3001, local.hostname, () => {
-    console.log(`Public site: ${publicOrigin.href} via http://127.0.0.1:3001/`);
+  publicServer.listen(publicPort, local.hostname, () => {
+    console.log(`Public site: ${publicOrigin.href} via http://127.0.0.1:${publicPort}/`);
   });
 }

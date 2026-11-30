@@ -1,0 +1,186 @@
+﻿import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+import {api} from '../worker/api.mjs';
+
+const db = new DatabaseSync(':memory:');
+db.exec(readFileSync(new URL('../drizzle/0000_itinerary.sql', import.meta.url), 'utf8'));
+const env = {DB:{prepare(sql) {
+  const statement = db.prepare(sql);
+  return {bind(...args) { return {
+    first: () => statement.get(...args),
+    all: () => ({results:statement.all(...args)}),
+    run: () => ({meta:statement.run(...args)})
+  }; }};
+}}};
+const origin = 'https://staging.example';
+function send(path, {method = 'GET', cookie, token, body, from = origin} = {}) {
+  const headers = new Headers({Origin:from});
+  if (cookie) headers.set('Cookie', cookie);
+  if (token) headers.set('X-Trip-Share', token);
+  return api(new Request(origin + path, {method,headers,body:body && JSON.stringify(body)}),
+    env, {includeExample:false,legacyReadOnly:true});
+}
+const password = 'test12';
+const shortPassword = await send('/api/account', {method:'POST',body:{
+  action:'register',email:'short@example.test',password:'test1',displayName:'Test Traveler'
+}});
+assert.equal(shortPassword.status,400);
+async function signIn(action, email) {
+  const response = await send('/api/account', {method:'POST',body:{action,email,password,...(action === 'register' ? {displayName:'  Test Traveler  '} : {})}});
+  assert.equal(response.status, action === 'register' ? 201 : 200);
+  assert.equal((await response.json()).account.displayName,'Test Traveler');
+  const cookie = response.headers.get('Set-Cookie');
+  assert.match(cookie, /HttpOnly; SameSite=Lax; Max-Age=604800; Secure/);
+  return cookie.split(';')[0];
+}
+const owner = await signIn('register','owner@example.test');
+const other = await signIn('register','other@example.test');
+const login = await signIn('login','OWNER@example.test');
+assert.equal((await send('/api/account',{method:'POST',cookie:login,from:'https://other.example',
+  body:{action:'logout'}})).status,403);
+assert.equal((await send('/api/trips',{method:'POST'})).status,403);
+const {id} = await (await send('/api/trips',{method:'POST',cookie:login})).json();
+const trip = '/api/itinerary?trip=' + id;
+const share = mode => '/api/trip-share?trip=' + id + '&mode=' + mode;
+assert.equal((await (await send('/api/trips',{cookie:owner})).json()).trips.length,1);
+assert.equal((await (await send('/api/trips',{cookie:other})).json()).trips.length,0);
+assert.equal((await (await send('/api/trips')).json()).trips.length,0);
+assert.equal((await send(trip)).status,401);
+assert.equal((await send(trip,{cookie:other})).status,404);
+assert.equal((await send('/api/trips?copy=1&trip=' + id,{method:'POST',cookie:other})).status,404);
+assert.equal((await send(share('edit'),{method:'POST',cookie:other})).status,404);
+
+const beforeShare = await (await send(trip,{cookie:owner})).json();
+const {token:view} = await (await send(share('view'),{method:'POST',cookie:owner})).json();
+assert.equal((await send(trip,{token:view})).status,401);
+const {tripData,revision,canEdit,visibility} = await (await send(trip,{token:view,cookie:other})).json();
+assert.equal(visibility,'private');
+assert.equal(canEdit,false);
+assert.equal((await (await send(trip,{cookie:owner,token:view})).json()).canEdit,false);
+assert.equal((await (await send(trip,{cookie:owner})).json()).canEdit,true);
+assert.equal((await send(trip,{cookie:other})).status,200);
+const ownerShareList = await (await send('/api/trips',{cookie:owner})).json();
+assert.equal(ownerShareList.trips[0].hasShare,true);
+const sharedList = await (await send('/api/trips',{cookie:other})).json();
+assert.equal('hasShare' in sharedList.trips[0],false);
+assert.deepEqual(sharedList.trips.map(item => [item.id,item.canManage]),[[id,false]]);
+assert.equal(revision,beforeShare.revision);
+assert.equal('accountId' in tripData || 'share' in tripData,false);
+assert.equal((await send(trip,{method:'PUT',cookie:other,token:view,body:{tripData,revision}})).status,403);
+
+const {token:edit} = await (await send(share('edit'),{method:'POST',cookie:owner})).json();
+assert.equal((await send(trip,{token:view,cookie:other})).status,404);
+assert.equal((await (await send('/api/trips',{cookie:other})).json()).trips.length,0);
+const editable = await (await send(trip,{token:edit,cookie:other})).json();
+assert.equal(editable.canEdit,true);
+assert.equal(editable.revision,beforeShare.revision);
+assert.equal((await send(trip,{method:'DELETE',token:edit,cookie:other})).status,403);
+assert.equal((await send(trip,{method:'PUT',cookie:other,
+  body:{tripData:{...tripData,title:'Updated by collaborator'},revision:editable.revision}})).status,200);
+assert.equal((await (await send(trip,{cookie:owner})).json()).tripData.title,'Updated by collaborator');
+assert.equal((await send(trip,{token:edit,cookie:other})).status,200);
+assert.equal((await send(share('public'),{method:'POST',cookie:other})).status,404);
+assert.equal((await send(share('public'),{method:'POST',cookie:owner})).status,200);
+const publicTrip = await (await send(trip)).json();
+assert.equal(publicTrip.visibility,'public');
+assert.equal(publicTrip.canEdit,false);
+assert.equal(publicTrip.revision,editable.revision + 1);
+const publicList = await (await send('/api/trips')).json();
+assert.equal(publicList.trips.length,1);
+assert.equal(publicList.trips[0].canManage,false);
+const unrelated = await signIn('register','unrelated@example.test');
+assert.equal((await (await send('/api/trips',{cookie:unrelated})).json()).trips.length,0);
+assert.equal((await send(trip,{cookie:unrelated})).status,200);
+assert.equal((await send(trip,{token:view})).status,404);
+assert.equal((await send(trip,{token:edit})).status,200);
+assert.equal((await send(share('revoke'),{method:'POST',cookie:owner})).status,200);
+assert.equal((await send(trip,{token:edit})).status,404);
+assert.equal((await send(trip,{token:edit,cookie:owner})).status,404);
+assert.equal((await send(trip,{token:edit,cookie:other})).status,404);
+assert.equal((await send(trip)).status,200);
+assert.equal((await (await send('/api/trips',{cookie:other})).json()).trips.length,0);
+assert.equal((await send(share('private'),{method:'POST',cookie:owner})).status,200);
+assert.equal((await send(trip)).status,401);
+assert.equal((await (await send('/api/trips')).json()).trips.length,0);
+assert.equal((await send(share('revoke'),{method:'POST',cookie:owner})).status,200);
+assert.equal((await (await send('/api/trips',{cookie:owner})).json()).trips[0].hasShare,false);
+assert.equal((await send(trip,{token:edit,cookie:other})).status,404);
+assert.equal((await send(trip,{cookie:other})).status,404);
+assert.equal((await (await send('/api/trips',{cookie:other})).json()).trips.length,0);
+const {token:beforeOwnerOnly} = await (await send(share('edit'),{method:'POST',cookie:owner})).json();
+assert.equal((await send(trip,{token:beforeOwnerOnly,cookie:other})).status,200);
+assert.equal((await send(share('owner'),{method:'POST',cookie:other})).status,404);
+assert.equal((await send(share('owner'),{method:'POST',cookie:owner})).status,200);
+const ownerOnlyList = await (await send('/api/trips',{cookie:owner})).json();
+assert.equal(ownerOnlyList.trips[0].visibility,'owner');
+assert.equal(ownerOnlyList.trips[0].hasShare,false);
+assert.equal((await send(trip)).status,404);
+assert.equal((await send(trip,{cookie:other})).status,404);
+assert.equal((await send(trip,{token:beforeOwnerOnly,cookie:other})).status,404);
+assert.equal((await send(trip,{cookie:owner})).status,200);
+assert.equal((await send(share('view'),{method:'POST',cookie:owner})).status,403);
+assert.equal((await send(share('edit'),{method:'POST',cookie:owner})).status,403);
+assert.equal((await (await send('/api/trips',{cookie:other})).json()).trips.length,0);
+assert.equal((await send(share('private'),{method:'POST',cookie:owner})).status,200);
+assert.equal((await send(trip,{token:beforeOwnerOnly,cookie:other})).status,404);
+assert.equal((await send('/api/account',{method:'POST',cookie:login,body:{action:'logout'}})).status,200);
+assert.equal((await (await send('/api/account',{cookie:login})).json()).account,null);
+assert.equal((await send(trip,{method:'DELETE',cookie:owner})).status,204);
+assert.equal((await (await send('/api/trips',{cookie:owner})).json()).trips.length,0);
+const {account:ownerAccount} = await (await send('/api/account',{cookie:owner})).json();
+db.prepare('INSERT INTO itineraries (id,payload,revision) VALUES (?,?,1)').run('owner-itinerary',
+  JSON.stringify({title:'Legacy trip', accountId:ownerAccount.id, visibility:'public'}));
+const legacyList = await (await send('/api/trips',{cookie:owner})).json();
+assert.deepEqual(legacyList.trips.map(item => [item.id,item.canManage,item.visibility]),[[null,true,'public']]);
+assert.equal((await send('/api/trip-share?mode=private',{method:'POST',cookie:owner})).status,200);
+assert.equal((await send('/api/itinerary')).status,401);
+assert.equal((await send('/api/itinerary',{cookie:owner})).status,200);
+const resetPath = '/api/account';
+const requestReset = email => send(resetPath,{method:'POST',body:{action:'reset',email}});
+const setPassword = (token,password) => send(resetPath,{method:'POST',body:{action:'new-password',token,password}});
+assert.equal((await requestReset('owner@example.test')).status,503);
+env.YILAN_RESEND_API_KEY = 'test-key';
+env.YILAN_RESET_FROM = 'reset@example.test';
+const messages = [];
+const nativeFetch = globalThis.fetch;
+globalThis.fetch = async (url, request) => {
+  assert.equal(url,'https://api.resend.com/emails');
+  assert.equal(request.headers.Authorization,'Bearer test-key');
+  messages.push(JSON.parse(request.body));
+  return Response.json({id:'test-message'});
+};
+try {
+  assert.equal((await requestReset('unknown@example.test')).status,202);
+  assert.equal(messages.length,0);
+  const request = await requestReset('OWNER@example.test');
+  assert.equal(request.status,202);
+  assert.deepEqual(await request.json(),{accepted:true});
+  assert.equal(messages.length,1);
+  assert.deepEqual(messages[0].to,['owner@example.test']);
+  const link = new URL(messages[0].text.split('\n').at(-1));
+  assert.equal(link.origin,origin);
+  const token = new URLSearchParams(link.hash.slice(1)).get('reset');
+  assert.match(token,/^[0-9a-f-]{72}$/);
+  assert.equal((await requestReset('owner@example.test')).status,202);
+  assert.equal(messages.length,1);
+  assert.equal((await setPassword(token,'short')).status,400);
+  assert.equal((await setPassword(crypto.randomUUID() + crypto.randomUUID(),'new123')).status,410);
+  const attempts = await Promise.all([setPassword(token,'new123'),setPassword(token,'new123')]);
+  assert.deepEqual(attempts.map(response => response.status).sort(),[200,410]);
+  assert.equal((await (await send(resetPath,{cookie:owner})).json()).account,null);
+  assert.equal((await send(resetPath,{method:'POST',body:{action:'login',email:'owner@example.test',password}})).status,401);
+  const fresh = await send(resetPath,{method:'POST',body:{action:'login',email:'owner@example.test',password:'new123'}});
+  assert.equal(fresh.status,200);
+  assert.equal((await fresh.json()).account.id,ownerAccount.id);
+  assert.equal((await requestReset('other@example.test')).status,202);
+  const expiredLink = new URL(messages[1].text.split('\n').at(-1));
+  const expiredToken = new URLSearchParams(expiredLink.hash.slice(1)).get('reset');
+  db.prepare("UPDATE itineraries SET payload = json_set(payload, '$.reset.expires', 0) WHERE json_extract(payload, '$.account.email') = ?")
+    .run('other@example.test');
+  assert.equal((await setPassword(expiredToken,'new123')).status,410);
+} finally {
+  globalThis.fetch = nativeFetch;
+}
+db.close();
+console.log('Passed account registration, login, logout, trip isolation, share permissions, revocation and one-time password reset.');

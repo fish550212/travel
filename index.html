@@ -2,6 +2,7 @@
 <html lang="zh-TW" data-cloud="false">
 <head>
     <meta charset="utf-8">
+    <meta name="referrer" content="no-referrer">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>YouGo魚你同行</title>
     <link rel="icon" type="image/png" href="./images/頭像-01.png">
@@ -21,6 +22,16 @@
 <body class="site-background">
     <header>
         <div class="container brand"><img src="./images/頭像-01.png" alt="" width="28" height="28">魚你同行</div>
+        <button id="account-button" class="ui-control ui-small ui-square ui-icon-16 account-icon" aria-controls="account-menu" type="button" aria-label="登入／註冊" title="登入／註冊" hidden>
+            <i class="fa-solid fa-user" aria-hidden="true"></i>
+        </button>
+        <dialog id="account-menu" class="account-menu" aria-label="帳戶">
+            <h2 class="account-menu-title">帳戶</h2>
+            <div class="account-menu-items">
+                <button id="open-account-info" class="ui-control ui-large" type="button">帳戶資訊</button>
+                <button id="account-logout" class="ui-control ui-large" type="button">登出</button>
+            </div>
+        </dialog>
     </header>
     <main class="container">
         <div class="list-heading">
@@ -34,6 +45,7 @@
                 <details class="trip-settings" hidden>
                     <summary class="ui-control ui-large ui-square icon-button" aria-label="行程設定" title="行程設定"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></summary>
                     <div class="trip-actions">
+                        <button class="ui-control ui-large ui-square icon-button share-trip" type="button" aria-label="行程權限與分享" title="行程權限與分享" hidden><i class="fa-solid fa-link" aria-hidden="true"></i></button>
                         <button class="ui-control ui-large ui-square ui-icon-16 icon-button copy-trip" type="button" aria-label="複製旅程"><i class="fa-solid fa-clone" aria-hidden="true"></i></button>
                         <button class="ui-control ui-large ui-square ui-icon-16 icon-button delete-trip" type="button" aria-label="刪除旅程"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
                     </div>
@@ -53,9 +65,71 @@
         <form method="dialog" class="dialog-layout">
             <h2 id="remove-trip-title" tabindex="-1" autofocus>刪除旅程</h2>
             <div class="dialog-body"><p id="remove-trip-description"></p></div>
-            <div class="dialog-actions remove-dialog-actions">
-                <button class="ui-control ui-large" value="cancel">取消</button>
-                <button class="ui-control ui-large confirm-removal" value="delete">刪除</button>
+            <div class="dialog-actions">
+                <button class="ui-control ui-large ui-action-edit dialog-button" value="cancel">取消</button>
+                <button class="ui-control ui-large dialog-button dialog-button-danger" value="delete">刪除</button>
+            </div>
+        </form>
+    </dialog>
+    <dialog id="account-dialog" class="remove-dialog" aria-labelledby="account-title">
+        <form id="account-form" class="dialog-layout">
+            <h2 id="account-title">登入</h2>
+            <div class="dialog-body account-fields">
+                <label id="account-email-field"><span id="account-email-label">帳號</span><input placeholder="輸入信箱" name="email" type="email" autocomplete="username" maxlength="254" required></label>
+                <label id="account-password-field"><span id="account-password-label">密碼</span><input placeholder="輸入密碼" name="password" type="password" autocomplete="current-password" minlength="6" maxlength="128" required></label>
+                <label id="account-name-field" hidden>使用者名稱
+                    <input name="displayName" type="text" placeholder="輸入使用者名稱" autocomplete="nickname" maxlength="50" required disabled>
+                </label>
+                <label id="account-confirm-field" hidden>確認新密碼
+                    <input name="confirmPassword" type="password" placeholder="再次輸入新密碼" autocomplete="new-password" minlength="6" maxlength="128" required disabled>
+                </label>
+                <p id="account-status" role="status"></p>
+                <div id="account-links" class="account-links">
+                    <button class="account-text-button" type="button" data-account-mode="reset">忘記密碼</button>
+                    <button class="account-text-button" type="button" data-account-mode="register">註冊帳號</button>
+                </div>
+            </div>
+            <div class="dialog-actions">
+                <button class="ui-control ui-large ui-action-edit dialog-button" type="button" id="account-cancel" data-close>取消</button>
+                <button id="account-back" class="ui-control ui-large ui-action-edit dialog-button" type="button" data-account-mode="login" hidden>返回登入</button>
+                <button id="account-submit" class="ui-control ui-large dialog-button dialog-button-primary" name="action" value="login">登入</button>
+            </div>
+        </form>
+    </dialog>
+    <dialog id="account-info-dialog" class="remove-dialog" aria-labelledby="account-info-title">
+        <div class="dialog-layout">
+            <h2 id="account-info-title">帳戶資訊</h2>
+            <dl class="dialog-body account-info">
+                <dt>名稱</dt><dd id="account-info-name"></dd>
+                <dt>帳號</dt><dd id="account-info-email"></dd>
+            </dl>
+            <div class="dialog-actions">
+                <button class="ui-control ui-large ui-action-edit dialog-button" type="button" data-close>關閉</button>
+            </div>
+        </div>
+    </dialog>
+    <dialog id="share-dialog" class="remove-dialog" aria-labelledby="share-title">
+        <form id="share-form" class="dialog-layout">
+            <h2 id="share-title">行程權限與分享</h2>
+            <div class="dialog-body account-fields">
+                <p id="visibility-status" role="status"></p>
+                <label>行程隱私設定
+                    <select name="visibility"><option value="owner">只有自己</option><option value="private">私人</option><option value="public">公開</option></select>
+                </label>
+
+                <div id="share-link-fields" hidden>
+                    <label>持有網址的人可以
+                        <select name="mode"><option value="view">觀看</option><option value="edit">編輯</option></select>
+                    </label>
+                    <p id="share-link-notice" hidden>建立新網址會使舊網址失效。</p>
+                    <label id="share-link-label" hidden>分享網址 <input id="share-link" type="url" readonly></label>
+                    <p id="share-status" role="status"></p>
+                </div>
+            </div>
+            <div class="dialog-actions">
+                <button class="ui-control ui-large ui-action-edit dialog-button" type="button" data-close>關閉</button>
+                <button class="ui-control ui-large ui-action-delete dialog-button" name="action" value="revoke" hidden>撤銷分享</button>
+                <button class="ui-control ui-large dialog-button dialog-button-primary" name="action" value="generate" hidden>建立並複製</button>
             </div>
         </form>
     </dialog>

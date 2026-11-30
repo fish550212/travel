@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import {api} from '../worker/api.mjs';
 const records = new Map();
 const env = {DB:{prepare(sql){return {
-  async all(){return {results:[...records].reverse().map(([id,row])=>{
-    const {title,deleted,dateRange,dates}=JSON.parse(row.payload);
-    return {id,title,deleted,departureDate:dateRange?.departureDate ?? dates?.day1,returnDate:dateRange?.returnDate ?? dates?.day3};
-  })};},
   bind(...args){return {
+  async all(){return {results:[...records].reverse().filter(([id,row]) =>
+    (id === 'owner-itinerary' || id.startsWith('trip-')) && (!JSON.parse(row.payload).accountId || JSON.parse(row.payload).accountId === args[0] || JSON.parse(row.payload).visibility === 'public')).map(([id,row])=>{
+    const {title,deleted,dateRange,dates,accountId,visibility}=JSON.parse(row.payload);
+    return {id,title,deleted,accountId,visibility,departureDate:dateRange?.departureDate ?? dates?.day1,returnDate:dateRange?.returnDate ?? dates?.day3};
+  })};},
   async first(){return records.get(args[0]) || null;},
   async run(){
     if (sql.startsWith('INSERT')) {
@@ -119,36 +120,24 @@ assert.equal(githubRemoved.status,204);
 assert.equal(githubRemoved.headers.get('Access-Control-Allow-Origin'),githubOrigin);
 console.log('Passed: GitHub authorization, key rotation and cross-origin edits.');
 
-const lockTrip = await api(new Request(listUrl,{method:'POST',headers:ownerHeaders}),env);
-const lockUrl = 'https://test.example/api/itinerary?trip=' + (await lockTrip.json()).id;
-const password = '012345';
-const other = await (await api(new Request(lockUrl),env)).json();
-const send = (method, body) => api(new Request(lockUrl,{method,headers:ownerHeaders,
-  ...(body ? {body:JSON.stringify(body)} : {})}),env);
-assert.equal((await send('PUT',{...other, passwordChange:'abc123'})).status,400);
-assert.equal((await send('PUT',{...other, passwordChange:password})).status,200);
-const locked = await (await send('GET')).json();
-assert.equal(locked.canEdit,false);
-assert.equal(locked.locked,true);
-assert.equal(locked.canUnlock,true);
-assert.equal(locked.tripData.editLock,undefined);
-assert.equal((await send('PUT',locked)).status,423);
-assert.equal((await (await send('POST',{password:'incorrect'})).json()).canEdit,false);
-assert.equal((await (await send('POST',{password})).json()).canEdit,true);
-assert.equal((await send('PUT',{...locked,password,passwordChange:null})).status,200);
-assert.equal((await (await send('GET')).json()).canEdit,true);
-console.log('Passed: per-trip password setup, locked writes, unlock and removal.');
+const sourceResponse = await api(new Request(listUrl,{method:'POST',headers:ownerHeaders}),env);
+const {id:sourceId} = await sourceResponse.json();
+const sourceUrl = 'https://test.example/api/itinerary?trip=' + sourceId;
+const existing = records.get(sourceId);
+existing.payload = JSON.stringify({...JSON.parse(existing.payload),editLock:{digest:'old digest'}});
+const other = await (await api(new Request(sourceUrl,{headers:ownerHeaders}),env)).json();
+assert.equal(other.canEdit,true);
+assert.equal(other.tripData.editLock,undefined);
 
-
-const copyRequest = origin => new Request(listUrl + '?copy=1&trip=' + new URL(lockUrl).searchParams.get('trip'), {
+const copyRequest = origin => new Request(listUrl + '?copy=1&trip=' + sourceId, {
   method:'POST', headers:{...ownerHeaders,Origin:origin}
 });
 assert.equal((await api(copyRequest('https://other.example'),env)).status,403);
-assert.equal((await send('PUT',{...other,revision:3,passwordChange:password})).status,200);
+
 const copied = await api(copyRequest('https://test.example'),env);
 assert.equal(copied.status,201);
 const {id:copyId} = await copied.json();
-assert.notEqual(copyId,new URL(lockUrl).searchParams.get('trip'));
+assert.notEqual(copyId,sourceId);
 const copyUrl = 'https://test.example/api/itinerary?trip=' + copyId;
 const copy = await (await api(new Request(copyUrl,{headers:ownerHeaders}),env)).json();
 assert.equal(copy.canEdit,true);
@@ -156,5 +145,7 @@ assert.equal(copy.locked,undefined);
 assert.equal(copy.revision,1);
 assert.equal(copy.tripData.title,other.tripData.title + '\uFF08\u526F\u672C\uFF09');
 assert.deepEqual(copy.tripData.day1,other.tripData.day1);
-assert.equal((await (await send('GET')).json()).locked,true);
-console.log('Passed: trip copy, independent revision and untouched source lock.');
+const saved = await api(new Request(sourceUrl,{method:'PUT',headers:ownerHeaders,body:JSON.stringify(other)}),env);
+assert.equal(saved.status,200);
+assert.equal(JSON.parse(records.get(sourceId).payload).editLock,undefined);
+console.log('Passed: trip copy, independent revision and removal of legacy trip lock on save.');

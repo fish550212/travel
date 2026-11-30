@@ -130,6 +130,15 @@ const before=JSON.stringify(cloud);
 run("openPlaceForm('spot-2'); canEdit=false");
 deletePlaceButton.listeners.click();
 assert.equal(JSON.stringify(cloud),before);
+document.getElementById('items-container').children.length = 0;
+run('renderAll()');
+for (const id of ['edit-trip-title','edit-reminder','edit-itinerary','add-trip-day','add-place','edit-stay','reset-schedules']) {
+  assert.equal(document.getElementById(id).hidden,true);
+}
+for (const card of document.getElementById('items-container').children) {
+  assert.doesNotMatch(card.innerHTML,/openPlaceForm|addToSchedule/);
+}
+
 console.log('Passed: create, edit, prefill, cancel, stable ID and notes, cloud reload, escaping, removal and read-only guard.');
 
 storage.clear();
@@ -242,7 +251,7 @@ const titleReloaded = openSheetsPage();
 await titleReloaded('initFirebase()');
 assert.equal(document.getElementById('trip-header-title').textContent,'冬日宜蘭旅行');
 assert.equal(document.getElementById('trip-header-dates').textContent,'2026/12/11 – 12/15');
-assert.equal(document.title,'魚你同行');
+assert.equal(document.title,'YouGo魚你同行');
 assert.equal(titleReloaded('tripData.title'),'冬日宜蘭旅行');
 assert.equal(titleReloaded('tripData.dateRange.departureDate'),'2026-12-11');
 assert.equal(titleReloaded('tripData.dateRange.returnDate'),'2026-12-15');
@@ -325,43 +334,11 @@ assert.deepEqual(JSON.parse(previewStorage.get('yilan_trip_preview')).day2.ids,[
 assert.equal(previewWrites,0);
 console.log('Passed: direct addition, reordering, moving with notes, undo and isolated preview storage.');
 
-preview('openTripDetails("title")');
-assert.equal(document.getElementById('password-fields').hidden,true);
-document.getElementById('trip-details-dialog').close();
-const passwordButton = document.getElementById('edit-trip-password');
-const passwordIcon = document.getElementById('trip-password-icon');
-assert.match(passwordIcon.className, /fa-lock-open$/);
-passwordButton.listeners.click();
-assert.equal(document.getElementById('password-fields').hidden,false);
-assert.equal(document.getElementById('title-fields').disabled,true);
-detailsForm.elements.namedItem('newTripPassword').value = '012345';
-await detailsForm.listeners.submit({preventDefault(){}});
-assert.ok(!previewStorage.get('yilan_trip_preview_lock').includes('012345'));
+previewStorage.set('yilan_trip_preview_lock', JSON.stringify({digest:'legacy'}));
 await preview('initFirebase()');
-assert.equal(preview('canEdit'),false);
-assert.match(passwordIcon.className, /fa-lock$/);
-passwordButton.listeners.click();
-assert.equal(document.getElementById('trip-unlock-dialog').open,true);
-document.getElementById('trip-unlock-password').value = 'incorrect';
-await document.getElementById('trip-unlock-form').listeners.submit({preventDefault(){}});
-assert.equal(preview('canEdit'),false);
-document.getElementById('trip-unlock-password').value = '012345';
-await document.getElementById('trip-unlock-form').listeners.submit({preventDefault(){}});
 assert.equal(preview('canEdit'),true);
-assert.match(passwordIcon.className, /fa-lock-open$/);
-passwordButton.listeners.click();
-assert.equal(document.getElementById('current-trip-password-field').hidden,false);
-assert.equal(document.getElementById('current-trip-password').type,'password');
-document.getElementById('show-current-trip-password').listeners.click();
-assert.equal(document.getElementById('current-trip-password').type,'text');
-document.getElementById('trip-details-dialog').close();
-passwordButton.listeners.click();
-assert.equal(document.getElementById('current-trip-password').type,'password');
-detailsForm.elements.namedItem('removeTripPassword').checked = true;
-await detailsForm.listeners.submit({preventDefault(){}});
-assert.equal(previewStorage.has('yilan_trip_preview_lock'),false);
 assert.equal(previewWrites,0);
-console.log('Passed: local password setup, reload, failed unlock, unlock and removal.');
+console.log('Passed: old preview lock does not block editing.');
 
 preview('addToSchedule("spot-3", "day1"); addToSchedule("spot-4", "day1"); toggleItineraryEdit()');
 const frames = new Map();

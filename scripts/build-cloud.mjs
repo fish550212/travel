@@ -30,7 +30,7 @@ const source = api + '\nconst pages = ' + JSON.stringify(pages) +
 export default {async fetch(request,env) {
   const path = new URL(request.url).pathname;
   try {
-    if (path === '/api/itinerary' || path === '/api/trips' || path === '/api/github-editor') return await api(request,env);
+    if (path === '/api/itinerary' || path === '/api/trips' || path === '/api/github-editor' || path === '/api/account' || path === '/api/trip-share') return await api(request,env);
     const pagePath = path === '/' ? '/index.html' : path;
     if (Object.hasOwn(pages, pagePath)) {
       return new Response(pages[pagePath], {headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});

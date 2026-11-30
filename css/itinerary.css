@@ -81,7 +81,9 @@ dialog :is(input, select, textarea) { color: #1e293b; }
 #edit-itinerary[aria-pressed="true"] { background-color: #0284c7; color: #fff; }
 #edit-itinerary[aria-pressed="true"]:enabled:hover { background-color: #0369a1; color: #fff; }
 .page-header { --page-header-height: 60px; }
-#edit-trip-password[hidden] { display: none; }
+:is(#edit-trip-title, #edit-reminder, #edit-itinerary, #add-trip-day, #add-place, #edit-stay, #reset-schedules)[hidden] {
+    display: none;
+}
 .page-header-inner { height: var(--page-header-height); }
 #trip-header-title {
     display: -webkit-box;
@@ -338,4 +340,15 @@ body > .reorder-lifted {
 #completed-counter,
 #reset-schedules {
     display: none;
+}
+
+
+#cloud-sync-status[hidden] { display: none; }
+
+#share-expired-message {
+    margin: 0;
+    padding: 2rem 1rem;
+    color: #64748b;
+    text-align: center;
+    font-weight: 600;
 }

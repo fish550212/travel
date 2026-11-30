@@ -14,6 +14,270 @@ const sheetsApi = 'https://script.google.com/macros/s/AKfycbw0XuCer50X1oM-joR2A5
 let tripListRequest;
 let hasLoadedTrips = false;
 let pendingRemoval;
+let signedIn;
+let sharingTrip;
+const accountLink = new URLSearchParams(window.location.hash.slice(1));
+let loginReturn = accountLink.get('login');
+let resetToken = accountLink.get('reset');
+if (loginReturn && !/^\/code_artifact\.html(?:\?trip=trip-[a-f0-9-]{36})?(?:#share=[a-f0-9-]{72})?$/.test(loginReturn)) {
+    loginReturn = null;
+}
+const accountButton = document.getElementById('account-button');
+const accountMenu = document.getElementById('account-menu');
+const mobileAccountMenu = window.matchMedia('(max-width: 640px)');
+const accountInfo = document.getElementById('account-info-dialog');
+const accountDialog = document.getElementById('account-dialog');
+const accountForm = document.getElementById('account-form');
+const accountStatus = document.getElementById('account-status');
+const accountSubmit = document.getElementById('account-submit');
+const accountEmail = accountForm.elements.namedItem('email');
+const accountPassword = accountForm.elements.namedItem('password');
+const confirmPassword = accountForm.elements.namedItem('confirmPassword');
+const accountName = accountForm.elements.namedItem('displayName');
+const shareDialog = document.getElementById('share-dialog');
+const shareForm = document.getElementById('share-form');
+const shareStatus = document.getElementById('share-status');
+const visibilityStatus = document.getElementById('visibility-status');
+const shareLink = document.getElementById('share-link');
+const shareLinkLabel = document.getElementById('share-link-label');
+const shareVisibility = shareForm.elements.namedItem('visibility');
+const revokeShare = shareForm.querySelector('[value="revoke"]');
+const generateShare = shareForm.querySelector('[value="generate"]');
+const shareLinkFields = document.getElementById('share-link-fields');
+const shareLinkNotice = document.getElementById('share-link-notice');
+
+function setShareBusy(busy) {
+    for (const control of shareForm.querySelectorAll('button, select')) control.disabled = busy;
+}
+function showShareState() {
+    const ownerOnly = sharingTrip.visibility === 'owner';
+    shareLinkFields.hidden = generateShare.hidden = ownerOnly;
+    revokeShare.hidden = shareLinkNotice.hidden = ownerOnly || !sharingTrip.hasShare;
+    if (ownerOnly) {
+        shareLinkLabel.hidden = true;
+        shareLink.value = '';
+        shareStatus.textContent = '';
+    }
+}
+shareDialog.addEventListener('cancel', event => {
+    if (shareVisibility.disabled) event.preventDefault();
+});
+
+for (const dialog of [accountDialog, accountInfo, shareDialog]) {
+    dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
+}
+
+function showAccountMode(mode) {
+    const login = mode === 'login';
+    const reset = mode === 'reset';
+    const register = mode === 'register';
+    const newPassword = mode === 'new-password';
+    document.getElementById('account-email-field').hidden = newPassword;
+    accountEmail.disabled = newPassword;
+    document.getElementById('account-confirm-field').hidden = !newPassword;
+    confirmPassword.disabled = !newPassword;
+    confirmPassword.value = '';
+    document.getElementById('account-email-label').textContent = register ? '註冊信箱' : '帳號';
+    document.getElementById('account-password-label').textContent = register ? '註冊密碼' : newPassword ? '新密碼' : '密碼';
+    document.getElementById('account-name-field').hidden = !register;
+    accountName.disabled = !register;
+    const title = {login:'登入',register:'註冊帳號',reset:'忘記密碼','new-password':'設定新密碼'}[mode];
+    document.getElementById('account-title').textContent = title;
+    document.getElementById('account-password-field').hidden = reset;
+    document.getElementById('account-links').hidden = !login;
+    document.getElementById('account-back').hidden = login;
+    document.getElementById('account-cancel').hidden = !login;
+    accountPassword.disabled = reset;
+    accountPassword.value = '';
+    accountPassword.autocomplete = login ? 'current-password' : 'new-password';
+    accountStatus.textContent = '';
+    accountSubmit.value = mode;
+    accountSubmit.textContent = reset ? '寄送重設信' : newPassword ? '儲存新密碼' : title;
+}
+
+for (const button of accountForm.querySelectorAll('[data-account-mode]')) {
+    button.addEventListener('click', () => {
+        if (button.dataset.accountMode === 'login') resetToken = null;
+        showAccountMode(button.dataset.accountMode);
+        accountEmail.focus();
+    });
+}
+
+function openAccount() {
+    accountForm.reset();
+    showAccountMode(resetToken ? 'new-password' : 'login');
+    if (!accountDialog.open) accountDialog.showModal();
+}
+
+async function changeAccount(action, fields = {}) {
+    const response = await fetch('./api/account', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action,...fields})
+    });
+    if (!response.ok) {
+        const errors = {400:'請檢查信箱、密碼和使用者名稱。',401:'信箱或密碼錯誤。',409:'此信箱已註冊。',429:'嘗試次數過多，請稍後再試。'};
+        const resetErrors = {400:'請檢查信箱或密碼格式。',410:'重設連結無效或已過期，請重新申請。',503:'目前無法寄送重設信，請稍後再試。'};
+        const message = (action === 'reset' || action === 'new-password') && resetErrors[response.status];
+        throw new Error(message || errors[response.status] || '目前無法完成帳號操作。');
+    }
+    if (action === 'reset' || action === 'new-password') return;
+    if (action !== 'logout' && loginReturn) {
+        window.location.replace(loginReturn);
+        return;
+    }
+    if (tripListRequest) await tripListRequest;
+    await loadTrips();
+}
+
+function setAccountMenu(open) {
+    if (open && !accountMenu.open) {
+        if (mobileAccountMenu.matches) accountMenu.showModal();
+        else accountMenu.show();
+    } else if (!open && accountMenu.open) {
+        accountMenu.close();
+    }
+    if (signedIn) accountButton.setAttribute('aria-expanded', String(open));
+    else accountButton.removeAttribute('aria-expanded');
+}
+
+accountButton.addEventListener('click', () => {
+    if (!signedIn) { openAccount(); return; }
+    setAccountMenu(!accountMenu.open);
+});
+
+document.addEventListener('click', event => {
+    if (accountMenu.open && (event.target === accountMenu ||
+        (!accountButton.contains(event.target) && !accountMenu.contains(event.target)))) {
+        setAccountMenu(false);
+    }
+});
+
+document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !accountMenu.open) return;
+    event.preventDefault();
+    setAccountMenu(false);
+    accountButton.focus();
+});
+
+mobileAccountMenu.addEventListener('change', () => {
+    if (!accountMenu.open) return;
+    setAccountMenu(false);
+    accountButton.focus();
+});
+
+document.getElementById('open-account-info').addEventListener('click', () => {
+    if (!signedIn) return;
+    document.getElementById('account-info-name').textContent = signedIn.displayName || '未設定';
+    document.getElementById('account-info-email').textContent = signedIn.email;
+    setAccountMenu(false);
+    accountButton.focus();
+    accountInfo.showModal();
+});
+
+document.getElementById('account-logout').addEventListener('click', async () => {
+    setAccountMenu(false);
+    accountButton.disabled = true;
+    try { await changeAccount('logout'); }
+    catch (error) { status.textContent = error.message; }
+    finally {
+        accountButton.disabled = false;
+        accountButton.focus();
+    }
+});
+
+accountForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const action = accountSubmit.value;
+    const {confirmPassword:confirmation, ...fields} = Object.fromEntries(new FormData(accountForm));
+    accountStatus.textContent = '';
+    if (action === 'new-password') {
+        if (fields.password !== confirmation) {
+            accountStatus.textContent = '兩次輸入的密碼不一致。';
+            confirmPassword.focus();
+            return;
+        }
+        fields.token = resetToken;
+    }
+    for (const button of accountForm.querySelectorAll('button')) button.disabled = true;
+    try {
+        await changeAccount(action, fields);
+        if (action === 'reset') {
+            accountStatus.textContent = '如果這個信箱已註冊，你會收到密碼重設信。';
+            return;
+        }
+        if (action === 'new-password') {
+            resetToken = null;
+            await loadTrips();
+            showAccountMode('login');
+            accountStatus.textContent = '密碼已更新，請用新密碼登入。';
+            accountEmail.focus();
+            return;
+        }
+        accountDialog.close();
+        accountForm.reset();
+    } catch (error) {
+        accountStatus.textContent = error.message;
+    } finally {
+        for (const button of accountForm.querySelectorAll('button')) button.disabled = false;
+    }
+});
+
+shareVisibility.addEventListener('change', async () => {
+    const mode = shareVisibility.value;
+    const params = new URLSearchParams({mode});
+    if (sharingTrip.id) params.set('trip', sharingTrip.id);
+    visibilityStatus.textContent = '';
+    setShareBusy(true);
+    try {
+        const response = await fetchTripApi('api/trip-share?' + params, {method:'POST'});
+        if (!response.ok) throw new Error();
+        sharingTrip.visibility = mode;
+        if (mode === 'owner') sharingTrip.hasShare = false;
+        showShareState();
+        visibilityStatus.textContent = {
+            public:'已改為公開。',private:'已改為私人。',owner:'已改為只有自己可看。'
+        }[mode];
+    } catch {
+        shareVisibility.value = sharingTrip.visibility;
+        visibilityStatus.textContent = '無法儲存變更，請重試。';
+    } finally {
+        setShareBusy(false);
+    }
+});
+
+shareForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (sharingTrip.visibility === 'owner') return;
+    const mode = event.submitter?.value === 'revoke' ? 'revoke' : shareForm.elements.mode.value;
+    const params = new URLSearchParams({mode});
+    if (sharingTrip.id) params.set('trip', sharingTrip.id);
+    shareStatus.textContent = '';
+    setShareBusy(true);
+    try {
+        const response = await fetchTripApi('api/trip-share?' + params, {method:'POST'});
+        if (!response.ok) throw new Error();
+        const {token} = await response.json();
+        sharingTrip.hasShare = !!token;
+        showShareState();
+        shareLinkLabel.hidden = !token;
+        shareLink.value = token ? new URL(tripUrl(sharingTrip.id) + '#share=' + token, location.href).href : '';
+        if (!token) shareStatus.textContent = '已撤銷分享，原有網址已失效。';
+        else {
+            try {
+                await navigator.clipboard.writeText(shareLink.value);
+                shareStatus.textContent = '已複製分享網址。';
+            } catch {
+                shareLink.focus();
+                shareLink.select();
+                shareStatus.textContent = '請複製上方網址。';
+            }
+        }
+    } catch {
+        shareStatus.textContent = '目前無法更新分享設定，請重試。';
+    } finally {
+        setShareBusy(false);
+    }
+});
 
 function showSync(icon, label) {
     syncIcon.className = 'fa-solid ' + icon;
@@ -85,11 +349,7 @@ async function removeTrip(trip, entry, button) {
         const endpoint = 'api/itinerary' + (trip.id ? '?trip=' + encodeURIComponent(trip.id) : '');
         const response = await fetchTripApi(endpoint, {method: 'DELETE'});
         if (!githubHosted && response.status === 403) {
-            window.location.href = '/signin-with-chatgpt?return_to=%2F';
-            return;
-        }
-        if (response.status === 423) {
-            status.textContent = '這個旅程已上鎖。請先在旅程頁解除密碼鎖定，再刪除。';
+            openAccount();
             return;
         }
         if (!response.ok) throw new Error('Could not remove trip');
@@ -112,7 +372,7 @@ async function copyTrip(trip, button) {
         if (trip.id) params.set('trip', trip.id);
         const response = await fetchTripApi('api/trips?' + params, {method:'POST'});
         if (!githubHosted && response.status === 403) {
-            window.location.href = '/signin-with-chatgpt?return_to=%2F';
+            openAccount();
             return;
         }
         if (!response.ok) throw new Error('Could not copy trip');
@@ -165,18 +425,38 @@ async function fetchTrips() {
     try {
         const response = await fetchTripApi('api/trips', {cache: 'no-store'});
         if (!response.ok) throw new Error('Could not load trips');
-        const {trips} = await response.json();
+        const {trips, account, canEdit} = await response.json();
+        signedIn = account;
+        accountButton.hidden = githubHosted;
+        const accountLabel = account ? '帳戶選單' : '登入／註冊';
+        accountButton.setAttribute('aria-label', accountLabel);
+        accountButton.title = accountLabel;
+        setAccountMenu(!!account && accountMenu.open);
+        create.title = canEdit || githubHosted ? '新增旅程' : '登入後新增旅程';
         list.replaceChildren(...trips.map(trip => {
             const entry = card.cloneNode(true);
             entry.hidden = false;
             const settings = entry.querySelector('.trip-settings');
-            settings.hidden = false;
+            settings.hidden = !(githubHosted || trip.canManage || (!account && canEdit && !trip.visibility));
             settings.querySelector('summary').setAttribute('aria-label', '「' + trip.title + '」行程設定');
             entry.querySelector('a').href = tripUrl(trip.id);
             entry.querySelector('strong').textContent = trip.title;
             const dates = entry.querySelector('.trip-dates');
             dates.textContent = formatTripDates(trip.departureDate, trip.returnDate);
             dates.hidden = !dates.textContent;
+            const shareButton = entry.querySelector('.share-trip');
+            shareButton.hidden = !trip.canManage;
+            shareButton.addEventListener('click', () => {
+                sharingTrip = trip;
+                shareForm.reset();
+                shareVisibility.value = trip.visibility;
+                showShareState();
+                shareLinkLabel.hidden = true;
+                shareLink.value = '';
+                shareStatus.textContent = '';
+                visibilityStatus.textContent = '';
+                shareDialog.showModal();
+            });
             const copyButton = entry.querySelector('.copy-trip');
             copyButton.setAttribute('aria-label', '複製「' + trip.title + '」');
             copyButton.title = '複製旅程';
@@ -187,7 +467,7 @@ async function fetchTrips() {
             button.addEventListener('click', () => confirmRemoval(trip, entry, button));
             return entry;
         }));
-        status.textContent = trips.length ? '' : '目前沒有旅行。';
+        status.textContent = trips.length ? '' : account ? '目前沒有自己的行程或已授權的行程。' : '目前沒有旅行。';
         if (!hasLoadedTrips) list.classList.add('data-reveal');
         hasLoadedTrips = true;
         showSync('fa-circle-check', '雲端已同步');
@@ -212,7 +492,7 @@ create.addEventListener('click', async () => {
     try {
         const response = await fetchTripApi('api/trips', {method: 'POST'});
         if (!githubHosted && response.status === 403) {
-            window.location.href = '/signin-with-chatgpt?return_to=%2F';
+            openAccount();
             return;
         }
         if (!response.ok) throw new Error('Could not create trip');
@@ -225,7 +505,21 @@ create.addEventListener('click', async () => {
     }
 });
 retrySync.addEventListener('click', loadTrips);
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) void loadTrips();
+});
 window.addEventListener('pageshow', event => {
     if (event.persisted) void loadTrips();
 });
-void loadTrips();
+void loadTrips().then(() => {
+    if (!cloudHosted) return;
+    if (resetToken) {
+        history.replaceState(null, '', location.pathname + location.search);
+        openAccount();
+        accountPassword.focus();
+        return;
+    }
+    if (!loginReturn) return;
+    if (signedIn) window.location.replace(loginReturn);
+    else openAccount();
+});

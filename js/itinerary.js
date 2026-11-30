@@ -8,20 +8,14 @@ const sheetsEndpoint = 'https://script.google.com/macros/s/AKfycbw0XuCer50X1oM-j
 const tripId = window.location?.search ? new URLSearchParams(window.location.search).get('trip') : null;
 const githubHosted = window.location?.hostname === 'fish550212.github.io';
 const useSheets = !githubHosted && !!sheetsEndpoint;
+const shareToken = window.location?.hash?.match(/^#share=([a-f0-9-]{72})$/)?.[1];
+let managedTrip = false;
 const itineraryApi = '/api/itinerary' + (tripId ? '?trip=' + encodeURIComponent(tripId) : '');
 const itineraryReturnPath = '/code_artifact.html' + (tripId ? '?trip=' + encodeURIComponent(tripId) : '');
 const localPreview = ['localhost', '127.0.0.1', '[::1]', ''].includes(window.location?.hostname);
 const showTripExamples = true;
 const useBrowserStorage = !githubHosted && !useSheets && window.location?.hostname.endsWith('.github.io');
 let canEdit = false;
-let tripLocked = false;
-let canUnlockTrip = false;
-let tripPassword = '';
-let pendingPasswordChange;
-let previewLock;
-const previewLockKey = 'yilan_trip_preview_lock' + (tripId ? ':' + tripId : '');
-let passwordSupported = true;
-const unlockDialog = document.getElementById('trip-unlock-dialog');
 let cloudRevision = 0, pendingSave = false, saving = false, syncReady = false, syncConflict = false;
 
 // 資料庫：包含景點與餐廳
@@ -272,12 +266,7 @@ function placeMapFromAddress(name, address) {
 }
 
 function openPlaceForm(id = null) {
-    if (!syncReady || syncConflict) return;
-    if (!canEdit) {
-        if (canUnlockTrip) openTripDetails('title');
-        else if (!githubHosted) requestEditingSignIn();
-        return;
-    }
+    if (!syncReady || syncConflict || !canEdit) return;
     const place = id ? items.find(item => item.id === id) : null;
     if (id && !place) return;
     editingPlaceId = place ? place.id : null;
@@ -633,37 +622,11 @@ function displayStayDateTime(value) {
     return yearLabel + dateLabel + '（' + weekday + '）' + value.slice(11);
 }
 
-function showTripPassword(id, visible) {
-    const input = document.getElementById(id);
-    const button = document.getElementById('show-' + id);
-    input.type = visible ? 'text' : 'password';
-    button.textContent = visible ? '隱藏' : '顯示';
-    button.setAttribute('aria-pressed', String(visible));
-}
-
-for (const id of ['current-trip-password', 'new-trip-password', 'trip-unlock-password']) {
-    document.getElementById('show-' + id).addEventListener('click', () => {
-        showTripPassword(id, document.getElementById(id).type === 'password');
-    });
-}
-
-function supportsTripPassword() {
-    return localPreview ? !!globalThis.crypto?.subtle : passwordSupported && !useBrowserStorage && !useSheets;
-}
-
 function openTripDetails(section) {
-    if (section === 'password' && !supportsTripPassword()) return;
-    if (!canEdit && canUnlockTrip && syncReady && !syncConflict) {
-        document.getElementById('trip-unlock-form').reset();
-        showTripPassword('trip-unlock-password', false);
-        document.getElementById('trip-unlock-error').textContent = '';
-        unlockDialog.showModal();
-        return;
-    }
     if (!syncReady || syncConflict || !canEdit || detailsDialog.open) return;
     editingDetails = section;
     const isReminder = section === 'reminder';
-    const labels = {title: '旅程編輯', password: '密碼設定', reminder: '編輯重要提醒', stay: '編輯住宿資訊'};
+    const labels = {title: '旅程編輯', reminder: '編輯重要提醒', stay: '編輯住宿資訊'};
     document.getElementById('trip-details-title').textContent = labels[section];
     for (const name of Object.keys(labels)) {
         const fields = document.getElementById(name + '-fields');
@@ -674,19 +637,6 @@ function openTripDetails(section) {
     const {departureDate, returnDate} = getTripDateRange();
     document.getElementById('trip-date-error').hidden = true;
     document.getElementById('stay-location-error').hidden = true;
-    if (section === 'password') {
-        detailsForm.elements.namedItem('newTripPassword').value = '';
-        showTripPassword('new-trip-password', false);
-        showTripPassword('current-trip-password', false);
-        const currentPassword = tripLocked ? tripPassword : '';
-        document.getElementById('current-trip-password').value = currentPassword;
-        document.getElementById('current-trip-password-field').hidden = !currentPassword;
-        detailsForm.elements.namedItem('removeTripPassword').checked = false;
-        document.getElementById('remove-trip-password-label').hidden = !tripLocked;
-        document.getElementById('trip-password-error').hidden = true;
-        detailsDialog.showModal();
-        return;
-    }
     const values = section === 'title' ? {tripTitle: tripData.title || defaultTripTitle, ...getTripDateRange()}
         : isReminder ? {reminder: tripData.reminder ?? (showTripExamples && usesOriginalTripDefaults() ? defaultReminder : '')} : {
         stayName: stay.name ?? '',
@@ -701,47 +651,7 @@ function openTripDetails(section) {
     detailsDialog.showModal();
 }
 
-document.getElementById('edit-trip-password').addEventListener('click', () => openTripDetails('password'));
 document.getElementById('edit-trip-title').addEventListener('click', () => openTripDetails('title'));
-document.getElementById('cancel-trip-unlock').addEventListener('click', () => unlockDialog.close());
-document.getElementById('trip-unlock-form').addEventListener('submit', async event => {
-    event.preventDefault();
-    const input = document.getElementById('trip-unlock-password');
-    const error = document.getElementById('trip-unlock-error');
-    const submit = document.getElementById('submit-trip-unlock');
-    const password = input.value;
-    submit.disabled = true;
-    try {
-        if (localPreview) {
-            if (!previewLock || await previewPasswordDigest(password, previewLock.salt) !== previewLock.digest) {
-                error.textContent = '密碼不正確。';
-                return;
-            }
-            canEdit = true;
-            tripPassword = password;
-            unlockDialog.close();
-            renderAll();
-            return;
-        }
-        const data = await fetchCloud(password);
-        if (!data.canEdit) {
-            error.textContent = '密碼不正確，或編輯授權已失效。';
-            return;
-        }
-        tripPassword = password;
-        canEdit = true;
-        tripLocked = !!data.locked;
-        canUnlockTrip = !!data.canUnlock;
-        cloudRevision = data.revision;
-        if (data.tripData) tripData = data.tripData;
-        unlockDialog.close();
-        renderAll();
-    } catch {
-        error.textContent = '暫時無法解鎖，請稍後再試。';
-    } finally {
-        submit.disabled = false;
-    }
-});
 document.getElementById('add-trip-day').addEventListener('click', () => {
     if (!syncReady || syncConflict || !canEdit) return;
     const {departureDate, returnDate} = getTripDateRange();
@@ -764,22 +674,6 @@ detailsForm.addEventListener('submit', event => {
     event.preventDefault();
     if (!detailsDialog.open || !syncReady || syncConflict || !canEdit) return;
     const value = key => detailsForm.elements.namedItem(key).value.trim();
-    if (editingDetails === 'password') {
-        const nextPassword = detailsForm.elements.namedItem('newTripPassword').value;
-        const removePassword = tripLocked && detailsForm.elements.namedItem('removeTripPassword').checked;
-        if (nextPassword && (removePassword || !/^[0-9]{6}$/.test(nextPassword))) {
-            const error = document.getElementById('trip-password-error');
-            error.textContent = removePassword ? '請選擇更換密碼或關閉密碼。' : '密碼須為 6 位數字。';
-            error.hidden = false;
-            return;
-        }
-        detailsDialog.close();
-        if (nextPassword || removePassword) {
-            pendingPasswordChange = removePassword ? null : nextPassword;
-            return saveCloudData();
-        }
-        return;
-    }
     if (editingDetails === 'title') {
         const title = value('tripTitle');
         if (!title) return;
@@ -915,18 +809,6 @@ function renderTripDetails() {
     if (mapUrl) stayMap.href = mapUrl;
     else stayMap.removeAttribute('href');
     document.getElementById('add-trip-day').disabled = !syncReady || syncConflict || !canEdit || returnDate === '9999-12-31';
-    for (const id of ['edit-trip-title', 'edit-reminder', 'edit-stay']) {
-        document.getElementById(id).disabled = !syncReady || syncConflict || (!canEdit && !canUnlockTrip);
-    }
-    const lockButton = document.getElementById('edit-trip-password');
-    const needsPassword = tripLocked && !canEdit;
-    lockButton.hidden = !supportsTripPassword();
-    lockButton.disabled = !syncReady || syncConflict || (!canEdit && !canUnlockTrip);
-    lockButton.title = needsPassword ? '解鎖旅程' : '密碼設定';
-    lockButton.setAttribute('aria-label', lockButton.title);
-    document.getElementById('trip-password-icon').className = 'fa-solid text-sm ' + (needsPassword ? 'fa-lock' : 'fa-lock-open');
-    const calendar = document.getElementById('edit-trip-title');
-    calendar.title = tripLocked && !canEdit ? '解鎖旅程編輯' : '旅程編輯';
 }
 
 // 初始化 Firebase 與身分驗證
@@ -938,36 +820,43 @@ function updateSyncStatus(text, color = 'text-sky-200', icon = 'fa-cloud') {
     el.title = text;
     el.innerHTML = `<i class="fa-solid ${icon} ${color}" aria-hidden="true"></i><span class="${showMessage ? '' : 'sr-only'}">${text}</span>`;
 }
-function requestEditingSignIn() {
-    window.location.href = '/signin-with-chatgpt?return_to=' + encodeURIComponent(itineraryReturnPath);
-}
-
-async function requestItinerary(options, password = tripPassword) {
+async function requestItinerary(options) {
     if (!githubHosted) {
         const headers = {...options.headers};
-        if (password) {
-            headers['Content-Type'] = 'application/json';
-            const payload = options.body ? JSON.parse(options.body) : {};
-            return fetch(itineraryApi,{...options,method:options.method ?? 'POST',headers,body:JSON.stringify({...payload,password})});
-        }
+        if (shareToken) headers['X-Trip-Share'] = shareToken;
         return fetch(itineraryApi, {...options,headers});
     }
     const action = options.method === 'PUT' ? 'travel-save' : 'travel-read';
     const payload = options.body ? JSON.parse(options.body) : {};
     const response = await fetch(sheetsEndpoint, {
         method:'POST', headers:{'Content-Type':'text/plain;charset=UTF-8'},
-        body:JSON.stringify({...payload,action,id:tripId,password})
+        body:JSON.stringify({...payload,action,id:tripId})
     });
     if (!response.ok) return response;
     const data = await response.json();
-    if (!data.error && action === 'travel-read') passwordSupported = data.passwordSupport === true;
     const status = data.error ? ({forbidden:403,not_found:410,conflict:409,invalid_data:400,locked:423}[data.error] ?? 503) : 200;
     return new Response(JSON.stringify(data), {status});
 }
 
-async function fetchCloud(password = tripPassword) {
+function showShareExpired() {
+    document.getElementById('cloud-sync-status').hidden = true;
+    document.getElementById('trip-header-summary').hidden = true;
+    const message = document.getElementById('share-expired-message');
+    message.textContent = '分享網址已失效';
+    message.hidden = false;
+}
+
+async function fetchCloud() {
     if (useSheets) return requestSheets('read');
-    const r = await requestItinerary({cache: 'no-store'}, password);
+    const r = await requestItinerary({cache: 'no-store'});
+    if (r.status === 401) {
+        window.location.replace('./index.html#login=' + encodeURIComponent(itineraryReturnPath + (window.location.hash || '')));
+        throw Error('Sign-in required');
+    }
+    if (r.status === 404 && !githubHosted) {
+        document.getElementById('trip-workspace').classList.add('hidden');
+        throw Error(shareToken ? 'Share unavailable' : 'Trip unavailable');
+    }
     if (r.status === 410) window.location.replace('./index.html');
     if (!r.ok) throw Error('Cloud unavailable');
     return r.json();
@@ -984,13 +873,6 @@ async function requestSheets(action, payload = {}) {
     if (!Number.isSafeInteger(data.revision)) throw Error('storage_unavailable');
     return data;
 }
-async function previewPasswordDigest(password, salt) {
-    const encoder = new TextEncoder();
-    const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits']);
-    const bits = await crypto.subtle.deriveBits({name:'PBKDF2', salt:encoder.encode(salt), iterations:100000, hash:'SHA-256'}, key, 256);
-    return Array.from(new Uint8Array(bits), byte => byte.toString(16).padStart(2, '0')).join('');
-}
-
 function renderInitialTrip(workspace) {
     renderAll();
     workspace.classList.add('data-reveal');
@@ -999,7 +881,7 @@ function renderInitialTrip(workspace) {
 
 async function loadInitialTrip() {
     const snapshot = document.getElementById('trip-initial-data');
-    if (snapshot?.textContent) {
+    if (!shareToken && snapshot?.textContent) {
         try {
             const data = JSON.parse(snapshot.textContent);
             if (Number.isSafeInteger(data.revision) && typeof data.canEdit === 'boolean') return data;
@@ -1022,10 +904,8 @@ async function initFirebase() {
                 if (data.tripData) tripData = data.tripData;
             }
         } catch { /* The preview also works with empty schedules. */ }
-        try { previewLock = JSON.parse(sessionStorage.getItem(previewLockKey)); } catch { /* Storage can be unavailable. */ }
-        tripLocked = canUnlockTrip = !!previewLock;
         syncReady = true;
-        canEdit = !tripLocked;
+        canEdit = true;
         updateSyncStatus('本機預覽', 'text-sky-200', 'fa-floppy-disk');
         renderInitialTrip(workspace);
         return;
@@ -1044,8 +924,7 @@ async function initFirebase() {
     try {
         const data = await loadInitialTrip();
         canEdit = data.canEdit;
-        tripLocked = !!data.locked;
-        canUnlockTrip = !!data.canUnlock;
+        managedTrip = !!data.managed;
         cloudRevision = data.revision;
         if (data.tripData) tripData = data.tripData;
         else if (canEdit && !useSheets && !githubHosted) {
@@ -1056,9 +935,13 @@ async function initFirebase() {
         renderInitialTrip(workspace);
         if (pendingSave) await saveCloudData();
         else updateSyncStatus('\u96f2\u7aef\u5df2\u540c\u6b65', 'text-emerald-300');
-    } catch {
+    } catch (error) {
         workspace.removeAttribute('aria-busy');
-        updateSyncStatus('連線失敗，請重新整理', 'text-rose-300');
+        if (error.message === 'Share unavailable') showShareExpired();
+        else {
+            const message = error.message === 'Trip unavailable' ? '這個行程目前無法查看' : '連線失敗，請重新整理';
+            updateSyncStatus(message, 'text-rose-300');
+        }
         renderAll();
     }
 }
@@ -1066,28 +949,13 @@ async function saveCloudData() {
     if (localPreview) {
         try {
             sessionStorage.setItem('yilan_trip_preview', JSON.stringify(tripData));
-            const passwordChange = pendingPasswordChange;
-            if (passwordChange !== undefined) {
-                if (passwordChange === null) {
-                    sessionStorage.removeItem(previewLockKey);
-                    previewLock = null;
-                } else {
-                    const salt = crypto.randomUUID();
-                    const lock = {salt,digest:await previewPasswordDigest(passwordChange, salt)};
-                    sessionStorage.setItem(previewLockKey, JSON.stringify(lock));
-                    previewLock = lock;
-                }
-                if (pendingPasswordChange === passwordChange) pendingPasswordChange = undefined;
-                tripLocked = canUnlockTrip = !!previewLock;
-                tripPassword = passwordChange ?? '';
-            }
             updateSyncStatus('已儲存預覽', 'text-emerald-300', 'fa-floppy-disk');
         } catch {
             updateSyncStatus('預覽僅保留在本頁', 'text-amber-300');
         }
         return;
     }
-    const savedLocally = saveToLocalStorage();
+    const savedLocally = !managedTrip && saveToLocalStorage();
     if (useBrowserStorage) {
         if (savedLocally) updateSyncStatus('已儲存在此瀏覽器', 'text-emerald-300', 'fa-floppy-disk');
         else updateSyncStatus('瀏覽器儲存失敗', 'text-rose-300', 'fa-circle-exclamation');
@@ -1100,29 +968,21 @@ async function saveCloudData() {
         while (pendingSave) {
             pendingSave = false;
             updateSyncStatus('\u5132\u5b58\u4e2d\u2026');
-            const passwordChange = pendingPasswordChange;
-            const payload = {tripData, revision: cloudRevision, passwordChange};
+            const payload = {tripData, revision: cloudRevision};
             if (useSheets) {
                 cloudRevision = (await requestSheets('save', payload)).revision;
             } else {
                 const r = await requestItinerary({method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload)});
-                if (r.status === 423) {
+                if (r.status === 409) throw Error('conflict');
+                if (managedTrip && [401,403,404].includes(r.status)) {
                     canEdit = false;
-                    tripLocked = canUnlockTrip = true;
-                    tripPassword = '';
-                    pendingPasswordChange = undefined;
-                    updateSyncStatus('旅程已鎖定，請重新解鎖。', 'text-rose-300', 'fa-circle-exclamation');
+                    pendingSave = false;
+                    updateSyncStatus('編輯權限已失效，這次更改尚未儲存。', 'text-rose-300', 'fa-circle-exclamation');
                     renderAll();
                     return;
                 }
-                if (r.status === 409) throw Error('conflict');
                 if (!r.ok) throw Error('Save failed');
                 cloudRevision = (await r.json()).revision;
-                if (passwordChange !== undefined) {
-                    tripLocked = canUnlockTrip = passwordChange !== null;
-                    tripPassword = passwordChange ?? '';
-                    if (pendingPasswordChange === passwordChange) pendingPasswordChange = undefined;
-                }
             }
         }
         updateSyncStatus('\u96f2\u7aef\u5df2\u540c\u6b65', 'text-emerald-300');
@@ -1135,20 +995,27 @@ async function saveCloudData() {
 setInterval(async () => {
     if (localPreview || useBrowserStorage || !syncReady || saving || syncConflict) return;
     if (pendingSave) { saveCloudData(); return; }
-    if (isEditing || detailsDialog.open || unlockDialog.open || document.hidden || document.getElementById('place-dialog').open) return;
+    if (isEditing || detailsDialog.open || document.hidden || document.getElementById('place-dialog').open) return;
     try {
         const data = await fetchCloud();
         if (pendingSave || saving || isEditing || detailsDialog.open || document.getElementById('place-dialog').open) return;
-        if (data.revision !== cloudRevision) {
+        if (data.revision !== cloudRevision || data.canEdit !== canEdit) {
             cloudRevision = data.revision;
             canEdit = data.canEdit;
-            tripLocked = !!data.locked;
-            canUnlockTrip = !!data.canUnlock;
             if (data.tripData) tripData = data.tripData;
             renderAll();
         }
         updateSyncStatus('\u96f2\u7aef\u5df2\u540c\u6b65', 'text-emerald-300');
-    } catch { updateSyncStatus('\u9023\u7dda\u4e2d\u65b7\uff0c\u6b63\u5728\u91cd\u8a66', 'text-amber-300'); }
+    } catch (error) {
+        if (error.message === 'Share unavailable' || error.message === 'Trip unavailable') {
+            syncReady = canEdit = false;
+            renderAll();
+            if (error.message === 'Share unavailable') showShareExpired();
+            else updateSyncStatus('這個行程目前無法查看', 'text-rose-300', 'fa-circle-exclamation');
+            return;
+        }
+        updateSyncStatus('連線中斷，正在重試', 'text-amber-300');
+    }
 }, 5000);
 window.addEventListener('beforeunload', event => {
     if (pendingSave || saving) { event.preventDefault(); event.returnValue = ''; }
@@ -1193,12 +1060,22 @@ function loadFromLocalStorage() {
 function renderAll(animateEditMode = false) {
     renderTripDetails();
     rebuildItems();
-    document.getElementById('add-place').disabled = !syncReady || syncConflict;
+    if (!canEdit) {
+        isEditing = false;
+        document.getElementById('add-feedback').hidden = true;
+        if (detailsDialog.open) detailsDialog.close();
+        const placeDialog = document.getElementById('place-dialog');
+        if (placeDialog.open) placeDialog.close();
+    }
+    for (const id of ['edit-trip-title', 'edit-reminder', 'edit-stay', 'edit-itinerary', 'add-place', 'add-trip-day']) {
+        const button = document.getElementById(id);
+        button.hidden = !canEdit;
+        if (id !== 'add-trip-day') button.disabled = !syncReady || syncConflict || !canEdit;
+    }
     const editButton = document.getElementById('edit-itinerary');
-    editButton.disabled = !syncReady || syncConflict;
     editButton.setAttribute('aria-pressed', String(isEditing));
-    const editLabel = !canEdit && syncReady ? (canUnlockTrip ? '解鎖旅程編輯' : '登入編輯') : isEditing ? '完成調整' : '調整行程';
-    const editIcon = !canEdit && syncReady ? (canUnlockTrip ? 'fa-lock' : 'fa-right-to-bracket') : isEditing ? 'fa-check' : 'fa-sliders';
+    const editLabel = isEditing ? '完成調整' : '調整行程';
+    const editIcon = isEditing ? 'fa-check' : 'fa-sliders';
     editButton.setAttribute('aria-label', editLabel);
     editButton.title = editLabel;
     editButton.innerHTML = '<i class="fa-solid ' + editIcon + '" aria-hidden="true"></i>';
@@ -1269,12 +1146,7 @@ function switchTripView(event, view) {
 }
 
 function toggleItineraryEdit() {
-    if (!syncReady || syncConflict) return;
-    if (!canEdit) {
-        if (canUnlockTrip) openTripDetails('title');
-        else if (!githubHosted) requestEditingSignIn();
-        return;
-    }
+    if (!syncReady || syncConflict || !canEdit) return;
     isEditing = !isEditing;
     renderAll(true);
 }
@@ -1791,17 +1663,17 @@ function renderItems(dataToRender) {
                     
                 </div>
             </div>
-            <div class="mt-3 border-t border-slate-100 pt-3">
+            ${canChange ? `<div class="mt-3 border-t border-slate-100 pt-3">
                 <div class="place-schedule-actions inline-grid max-w-full grid-flow-col auto-cols-fr items-center gap-2">
-                    <button type="button" onclick="addToSchedule('${item.id}', '${currentDay}')" ${!canChange || inCurrentDay ? 'disabled' : ''} class="ui-control ui-small min-w-0 bg-sky-700 px-3 font-medium text-white hover:bg-sky-800 disabled:bg-slate-100 disabled:text-slate-600">
+                    <button type="button" onclick="addToSchedule('${item.id}', '${currentDay}')" ${inCurrentDay ? 'disabled' : ''} class="ui-control ui-small min-w-0 bg-sky-700 px-3 font-medium text-white hover:bg-sky-800 disabled:bg-slate-100 disabled:text-slate-600">
                         ${inCurrentDay ? '✓ 已加入 ' : '＋加入 '}${dayLabels[currentDay]}
                     </button>
-                    ${canChange && alternateDays.length ? `<select aria-label="加入其他日期" onchange="addToSchedule('${item.id}', this.value)" class="ui-control ui-small min-w-0 border border-slate-200 bg-white px-2 font-medium text-slate-700">
+                    ${alternateDays.length ? `<select aria-label="加入其他日期" onchange="addToSchedule('${item.id}', this.value)" class="ui-control ui-small min-w-0 border border-slate-200 bg-white px-2 font-medium text-slate-700">
                         <option value="">其他日期</option>
                         ${alternateDays.map(day => `<option value="${day}">加入 ${dayLabels[day]}</option>`).join('')}
                     </select>` : ''}
                 </div>
-            </div>
+            </div>` : ''}
         `;
         container.appendChild(card);
         const descriptionToggle = card.querySelector?.('[data-place-description-toggle]');
