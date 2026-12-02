@@ -7,9 +7,11 @@ const TRAVEL_LIST_DATABASE_DIRTY = 'travel-list-database-dirty';
 const TRAVEL_LIST_DATABASE_TAB = '旅行列表資料庫';
 
 function travelRequest_(request) {
+  if (!['travel-list','travel-read'].includes(request.action)) return {error:'forbidden'};
   const properties = PropertiesService.getScriptProperties();
   if (properties.getProperty(TRAVEL_READY) !== 'true') return {error:'not_ready'};
-  return travelWithLock_(sheet => runTravelAction_(sheet, request));
+  const result = travelWithLock_(sheet => runTravelAction_(sheet, request));
+  return result.error ? result : {...result,canEdit:false,passwordSupport:false,canUnlock:false};
 }
 
 function travelPasswordDigest_(password, salt) {

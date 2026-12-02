@@ -12,7 +12,6 @@ const local = new URL(`http://127.0.0.1:${process.env.YILAN_LOCAL_PORT ?? '3000'
 const [mode, address] = process.argv.slice(2);
 const publicOrigin = mode === '--public-url' ? new URL(address) : null;
 const publicPort = Number(process.env.YILAN_PUBLIC_PORT ?? 3001);
-const publicReadOnly = process.env.YILAN_PUBLIC_READ_ONLY === '1';
 const remote = mode && !publicOrigin ? new URL(mode) : null;
 if (publicOrigin && (publicOrigin.protocol !== 'https:' ||
     publicOrigin.href !== publicOrigin.origin + '/')) {
@@ -62,7 +61,7 @@ const assets = new Map([
   ['/css/index.css', css], ['/css/itinerary.css', css], ['/css/controls.css', css],
   ['/images/頭像-01.png', 'image/png'], ['/images/logo-03.png', 'image/png'], ['/images/bg.png', 'image/png']
 ]);
-const localApiOptions = {localOwner:true, includeExample:false};
+const apiOptions = {includeExample:false};
 
 function renderTripHeader(page, trip) {
   const today = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -83,7 +82,6 @@ async function serve(incoming, outgoing, publicSite) {
     const viaTailscale = !publicSite && remote && typeof incoming.headers['tailscale-user-login'] === 'string' &&
       (incoming.headers.host === remote.host || forwarded === remote.host);
     const site = publicSite ? publicOrigin : viaTailscale ? remote : local;
-    const readOnly = publicSite && publicReadOnly;
     if (!publicSite && !viaTailscale && incoming.headers.host !== local.host) {
       outgoing.writeHead(403).end('Invalid host');
       return;
@@ -109,7 +107,6 @@ async function serve(incoming, outgoing, publicSite) {
     }
     const apiHeaders = new Headers(incoming.headers);
     apiHeaders.delete('oai-authenticated-user-email');
-    const apiOptions = readOnly ? {includeExample:false,legacyReadOnly:true} : localApiOptions;
     if (['/api/trips', '/api/itinerary', '/api/account', '/api/trip-share'].includes(url.pathname)) {
       const options = {method:incoming.method, headers:apiHeaders};
       if (!['GET', 'HEAD'].includes(incoming.method)) {

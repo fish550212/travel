@@ -13,42 +13,20 @@ function doPost(event) {
     if (typeof request.action === 'string' && request.action.startsWith('travel-')) {
       return json_(travelRequest_(request));
     }
-    if (request.action !== 'read' && request.action !== 'save') return json_({error: 'invalid_request'});
+    if (request.action === 'save') return json_({error: 'forbidden'});
+    if (request.action !== 'read') return json_({error: 'invalid_request'});
 
     const lock = LockService.getScriptLock();
     lock.waitLock(10000);
     try {
-      const book = SpreadsheetApp.openById(SPREADSHEET_ID);
-      let sheet = book.getSheetByName(HISTORY_TAB);
-      const lastRow = sheet ? sheet.getLastRow() : 0;
+      const sheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName(HISTORY_TAB);
+      const lastRow = sheet?.getLastRow() ?? 0;
       const revision = Math.max(0, lastRow - 1);
-      if (request.action === 'read') {
-        const tripData = revision
-          ? JSON.parse(sheet.getRange(lastRow, 3, 1, sheet.getLastColumn() - 2).getValues()[0]
-              .map(part => String(part).slice(1)).join(''))
-          : null;
-        return json_({revision, tripData, canEdit: true});
-      }
-      if (request.revision !== revision) return json_({error: 'conflict'});
-      if (!validTrip_(request.tripData)) return json_({error: 'invalid_data'});
-      if (!sheet) sheet = book.insertSheet(HISTORY_TAB);
-      if (!lastRow) sheet.appendRow(['版本', '儲存時間', '行程資料']);
-      const payload = JSON.stringify(request.tripData);
-      const chunks = [];
-      for (let start = 0; start < payload.length;) {
-        let end = Math.min(start + 20000, payload.length);
-        const lastUnit = payload.charCodeAt(end - 1);
-        if (lastUnit >= 0xD800 && lastUnit <= 0xDBFF) end--;
-        chunks.push('|' + payload.slice(start, end));
-        start = end;
-      }
-      const row = [revision + 1, new Date(), ...chunks];
-      if (row.length > sheet.getMaxColumns()) {
-        sheet.insertColumnsAfter(sheet.getMaxColumns(), row.length - sheet.getMaxColumns());
-      }
-      sheet.appendRow(row);
-      SpreadsheetApp.flush();
-      return json_({revision: revision + 1});
+      const tripData = revision
+        ? JSON.parse(sheet.getRange(lastRow, 3, 1, sheet.getLastColumn() - 2).getValues()[0]
+            .map(part => String(part).slice(1)).join(''))
+        : null;
+      return json_({revision, tripData, canEdit:false});
     } finally {
       lock.releaseLock();
     }

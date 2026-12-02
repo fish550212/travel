@@ -10,6 +10,7 @@ const removeDialog = document.getElementById('remove-trip-dialog');
 const removeDescription = document.getElementById('remove-trip-description');
 const cloudHosted = document.documentElement.dataset.cloud === 'true';
 const githubHosted = window.location.hostname === 'fish550212.github.io';
+if (githubHosted) create.hidden = true;
 const sheetsApi = 'https://script.google.com/macros/s/AKfycbw0XuCer50X1oM-joR2A5bxCOjaCoA_HV8B2l-r8iNUdzx1w0efI6PkdhvZmUxPwhZe/exec';
 let tripListRequest;
 let hasLoadedTrips = false;
@@ -235,7 +236,7 @@ shareVisibility.addEventListener('change', async () => {
         if (mode === 'owner') sharingTrip.hasShare = false;
         showShareState();
         visibilityStatus.textContent = {
-            public:'已改為公開。',private:'已改為私人。',owner:'已改為只有自己可看。'
+            public:'所有人都可以觀看這筆行程。',private:'已改為私人。',owner:'已改為只有自己可看。'
         }[mode];
     } catch {
         shareVisibility.value = sharingTrip.visibility;
@@ -248,7 +249,7 @@ shareVisibility.addEventListener('change', async () => {
 shareForm.addEventListener('submit', async event => {
     event.preventDefault();
     if (sharingTrip.visibility === 'owner') return;
-    const mode = event.submitter?.value === 'revoke' ? 'revoke' : shareForm.elements.mode.value;
+    const mode = event.submitter?.value === 'revoke' ? 'revoke' : 'view';
     const params = new URLSearchParams({mode});
     if (sharingTrip.id) params.set('trip', sharingTrip.id);
     shareStatus.textContent = '';
@@ -290,14 +291,9 @@ function tripUrl(id) {
 
 async function fetchTripApi(path, options = {}) {
     if (!githubHosted) return fetch('./' + path, options);
-    const {method = 'GET'} = options;
-    const params = new URL(path, window.location.href).searchParams;
-    const id = params.get('trip');
-    const action = method === 'POST' && params.has('copy') ? 'travel-copy'
-        : {GET:'travel-list',POST:'travel-create',DELETE:'travel-delete'}[method];
     const response = await fetch(sheetsApi, {
         method:'POST', headers:{'Content-Type':'text/plain;charset=UTF-8'},
-        body:JSON.stringify({action,id})
+        body:JSON.stringify({action:'travel-list'})
     });
     if (!response.ok) return response;
     const data = await response.json();
@@ -347,9 +343,13 @@ async function removeTrip(trip, entry, button) {
     status.textContent = '';
     try {
         const endpoint = 'api/itinerary' + (trip.id ? '?trip=' + encodeURIComponent(trip.id) : '');
-        const response = await fetchTripApi(endpoint, {method: 'DELETE'});
-        if (!githubHosted && response.status === 403) {
+        const response = await fetch('./' + endpoint, {method: 'DELETE'});
+        if (response.status === 401) {
             openAccount();
+            return;
+        }
+        if (response.status === 403) {
+            status.textContent = '請使用建立此旅程的帳戶登入後再刪除。';
             return;
         }
         if (!response.ok) throw new Error('Could not remove trip');
@@ -432,12 +432,13 @@ async function fetchTrips() {
         accountButton.setAttribute('aria-label', accountLabel);
         accountButton.title = accountLabel;
         setAccountMenu(!!account && accountMenu.open);
-        create.title = canEdit || githubHosted ? '新增旅程' : '登入後新增旅程';
+        create.title = canEdit ? '新增旅程' : '登入後新增旅程';
         list.replaceChildren(...trips.map(trip => {
             const entry = card.cloneNode(true);
             entry.hidden = false;
             const settings = entry.querySelector('.trip-settings');
-            settings.hidden = !(githubHosted || trip.canManage || (!account && canEdit && !trip.visibility));
+            const canManage = !githubHosted && !!account && trip.canManage === true;
+            settings.hidden = !canManage;
             settings.querySelector('summary').setAttribute('aria-label', '「' + trip.title + '」行程設定');
             entry.querySelector('a').href = tripUrl(trip.id);
             entry.querySelector('strong').textContent = trip.title;
@@ -445,7 +446,7 @@ async function fetchTrips() {
             dates.textContent = formatTripDates(trip.departureDate, trip.returnDate);
             dates.hidden = !dates.textContent;
             const shareButton = entry.querySelector('.share-trip');
-            shareButton.hidden = !trip.canManage;
+            shareButton.hidden = !canManage;
             shareButton.addEventListener('click', () => {
                 sharingTrip = trip;
                 shareForm.reset();
@@ -458,16 +459,18 @@ async function fetchTrips() {
                 shareDialog.showModal();
             });
             const copyButton = entry.querySelector('.copy-trip');
+            copyButton.hidden = !canManage;
             copyButton.setAttribute('aria-label', '複製「' + trip.title + '」');
             copyButton.title = '複製旅程';
             copyButton.addEventListener('click', () => copyTrip(trip, copyButton));
             const button = entry.querySelector('.delete-trip');
+            button.hidden = !canManage;
             button.setAttribute('aria-label', '刪除「' + trip.title + '」');
             button.title = '刪除旅程';
             button.addEventListener('click', () => confirmRemoval(trip, entry, button));
             return entry;
         }));
-        status.textContent = trips.length ? '' : account ? '目前沒有自己的行程或已授權的行程。' : '目前沒有旅行。';
+        status.textContent = trips.length ? '' : '目前沒有可觀看的旅程。';
         if (!hasLoadedTrips) list.classList.add('data-reveal');
         hasLoadedTrips = true;
         showSync('fa-circle-check', '雲端已同步');
@@ -483,8 +486,13 @@ async function fetchTrips() {
 }
 
 create.addEventListener('click', async () => {
+    if (githubHosted) return;
     if (!cloudHosted && !githubHosted) {
         window.location.href = liveSite.href;
+        return;
+    }
+    if (!signedIn) {
+        openAccount();
         return;
     }
     create.disabled = true;

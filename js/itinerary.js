@@ -12,7 +12,7 @@ const shareToken = window.location?.hash?.match(/^#share=([a-f0-9-]{72})$/)?.[1]
 let managedTrip = false;
 const itineraryApi = '/api/itinerary' + (tripId ? '?trip=' + encodeURIComponent(tripId) : '');
 const itineraryReturnPath = '/code_artifact.html' + (tripId ? '?trip=' + encodeURIComponent(tripId) : '');
-const localPreview = ['localhost', '127.0.0.1', '[::1]', ''].includes(window.location?.hostname);
+const localPreview = window.location?.protocol === 'file:';
 const showTripExamples = true;
 const useBrowserStorage = !githubHosted && !useSheets && window.location?.hostname.endsWith('.github.io');
 let canEdit = false;
@@ -826,11 +826,9 @@ async function requestItinerary(options) {
         if (shareToken) headers['X-Trip-Share'] = shareToken;
         return fetch(itineraryApi, {...options,headers});
     }
-    const action = options.method === 'PUT' ? 'travel-save' : 'travel-read';
-    const payload = options.body ? JSON.parse(options.body) : {};
     const response = await fetch(sheetsEndpoint, {
         method:'POST', headers:{'Content-Type':'text/plain;charset=UTF-8'},
-        body:JSON.stringify({...payload,action,id:tripId})
+        body:JSON.stringify({action:'travel-read',id:tripId})
     });
     if (!response.ok) return response;
     const data = await response.json();
@@ -905,13 +903,12 @@ async function initFirebase() {
             }
         } catch { /* The preview also works with empty schedules. */ }
         syncReady = true;
-        canEdit = true;
         updateSyncStatus('本機預覽', 'text-sky-200', 'fa-floppy-disk');
         renderInitialTrip(workspace);
         return;
     }
     if (useBrowserStorage) {
-        canEdit = syncReady = true;
+        syncReady = true;
         try {
             loadFromLocalStorage();
             updateSyncStatus('使用此瀏覽器儲存', 'text-sky-200', 'fa-floppy-disk');
@@ -923,7 +920,7 @@ async function initFirebase() {
     }
     try {
         const data = await loadInitialTrip();
-        canEdit = data.canEdit;
+        canEdit = !useSheets && !githubHosted && data.canEdit;
         managedTrip = !!data.managed;
         cloudRevision = data.revision;
         if (data.tripData) tripData = data.tripData;
@@ -946,21 +943,8 @@ async function initFirebase() {
     }
 }
 async function saveCloudData() {
-    if (localPreview) {
-        try {
-            sessionStorage.setItem('yilan_trip_preview', JSON.stringify(tripData));
-            updateSyncStatus('已儲存預覽', 'text-emerald-300', 'fa-floppy-disk');
-        } catch {
-            updateSyncStatus('預覽僅保留在本頁', 'text-amber-300');
-        }
-        return;
-    }
-    const savedLocally = !managedTrip && saveToLocalStorage();
-    if (useBrowserStorage) {
-        if (savedLocally) updateSyncStatus('已儲存在此瀏覽器', 'text-emerald-300', 'fa-floppy-disk');
-        else updateSyncStatus('瀏覽器儲存失敗', 'text-rose-300', 'fa-circle-exclamation');
-        return;
-    }
+    if (!canEdit) return;
+    if (!managedTrip) saveToLocalStorage();
     pendingSave = true;
     if (saving || syncConflict || !syncReady) return;
     saving = true;
@@ -969,21 +953,17 @@ async function saveCloudData() {
             pendingSave = false;
             updateSyncStatus('\u5132\u5b58\u4e2d\u2026');
             const payload = {tripData, revision: cloudRevision};
-            if (useSheets) {
-                cloudRevision = (await requestSheets('save', payload)).revision;
-            } else {
-                const r = await requestItinerary({method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload)});
-                if (r.status === 409) throw Error('conflict');
-                if (managedTrip && [401,403,404].includes(r.status)) {
-                    canEdit = false;
-                    pendingSave = false;
-                    updateSyncStatus('編輯權限已失效，這次更改尚未儲存。', 'text-rose-300', 'fa-circle-exclamation');
-                    renderAll();
-                    return;
-                }
-                if (!r.ok) throw Error('Save failed');
-                cloudRevision = (await r.json()).revision;
+            const r = await requestItinerary({method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload)});
+            if (r.status === 409) throw Error('conflict');
+            if ([401,403,404].includes(r.status)) {
+                canEdit = false;
+                pendingSave = false;
+                updateSyncStatus('編輯權限已失效，這次更改尚未儲存。', 'text-rose-300', 'fa-circle-exclamation');
+                renderAll();
+                return;
             }
+            if (!r.ok) throw Error('Save failed');
+            cloudRevision = (await r.json()).revision;
         }
         updateSyncStatus('\u96f2\u7aef\u5df2\u540c\u6b65', 'text-emerald-300');
     } catch (error) {
@@ -999,9 +979,10 @@ setInterval(async () => {
     try {
         const data = await fetchCloud();
         if (pendingSave || saving || isEditing || detailsDialog.open || document.getElementById('place-dialog').open) return;
-        if (data.revision !== cloudRevision || data.canEdit !== canEdit) {
+        const canEditTrip = !useSheets && !githubHosted && data.canEdit;
+        if (data.revision !== cloudRevision || canEditTrip !== canEdit) {
             cloudRevision = data.revision;
-            canEdit = data.canEdit;
+            canEdit = canEditTrip;
             if (data.tripData) tripData = data.tripData;
             renderAll();
         }

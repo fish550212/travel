@@ -46,8 +46,8 @@
                     <summary class="ui-control ui-large ui-square icon-button" aria-label="行程設定" title="行程設定"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></summary>
                     <div class="trip-actions">
                         <button class="ui-control ui-large ui-square icon-button share-trip" type="button" aria-label="行程權限與分享" title="行程權限與分享" hidden><i class="fa-solid fa-link" aria-hidden="true"></i></button>
-                        <button class="ui-control ui-large ui-square ui-icon-16 icon-button copy-trip" type="button" aria-label="複製旅程"><i class="fa-solid fa-clone" aria-hidden="true"></i></button>
-                        <button class="ui-control ui-large ui-square ui-icon-16 icon-button delete-trip" type="button" aria-label="刪除旅程"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
+                        <button class="ui-control ui-large ui-square ui-icon-16 icon-button copy-trip" type="button" aria-label="複製旅程" hidden><i class="fa-solid fa-clone" aria-hidden="true"></i></button>
+                        <button class="ui-control ui-large ui-square ui-icon-16 icon-button delete-trip" type="button" aria-label="刪除旅程" hidden><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
                     </div>
                 </details>
             </li>
@@ -114,13 +114,11 @@
             <div class="dialog-body account-fields">
                 <p id="visibility-status" role="status"></p>
                 <label>行程隱私設定
-                    <select name="visibility"><option value="owner">只有自己</option><option value="private">私人</option><option value="public">公開</option></select>
+                    <select name="visibility"><option value="owner">只有自己</option><option value="private">私人</option><option value="public">公開（所有人可觀看）</option></select>
                 </label>
 
                 <div id="share-link-fields" hidden>
-                    <label>持有網址的人可以
-                        <select name="mode"><option value="view">觀看</option><option value="edit">編輯</option></select>
-                    </label>
+                    <p>持有網址並登入的使用者可以觀看行程。</p>
                     <p id="share-link-notice" hidden>建立新網址會使舊網址失效。</p>
                     <label id="share-link-label" hidden>分享網址 <input id="share-link" type="url" readonly></label>
                     <p id="share-status" role="status"></p>

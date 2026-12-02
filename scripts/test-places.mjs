@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import {randomUUID, webcrypto} from 'node:crypto';
+import {randomUUID} from 'node:crypto';
 
 // Exercise the page's real handlers with a small DOM and a persistent cloud stub.
 const nodes = new Map();
@@ -16,7 +16,7 @@ function element() {
 const document = {hidden:false,getElementById(id){if (!nodes.has(id)) nodes.set(id,element()); return nodes.get(id);},createElement:element,querySelectorAll(){return [];}};
 let cloud = null, revision = 0;
 const storage = new Map();
-const context = vm.createContext({document,URL,window:{addEventListener(){}},crypto:{randomUUID},confirm:()=>true,setInterval(){},setTimeout(){},clearTimeout(){},
+const context = vm.createContext({document,URL,URLSearchParams,window:{addEventListener(){}},crypto:{randomUUID},confirm:()=>true,setInterval(){},setTimeout(){},clearTimeout(){},
   localStorage:{setItem:(k,v)=>storage.set(k,v),getItem:k=>storage.get(k) || null},
   FormData:class {constructor(form){return Object.entries(form.values);}},
   fetch:async (url,options={}) => {
@@ -142,71 +142,72 @@ for (const card of document.getElementById('items-container').children) {
 console.log('Passed: create, edit, prefill, cancel, stable ID and notes, cloud reload, escaping, removal and read-only guard.');
 
 storage.clear();
+storage.set('yilan_schedules', JSON.stringify({day1:{ids:['spot-1'],notes:{'spot-1':'Existing itinerary'}}}));
 let networkCalls = 0;
-function openGitHubPage() {
-  const page = vm.createContext({...context,
-    window:{location:{hostname:'example.github.io'},addEventListener(){}},
-    fetch(){networkCalls++; throw new Error('GitHub Pages has no itinerary API');}
-  });
-  vm.runInContext(script,page);
-  return code => vm.runInContext(code,page);
-}
-const github = openGitHubPage();
+const githubPage = vm.createContext({...context,
+  window:{location:{hostname:'example.github.io'},addEventListener(){}},
+  fetch(){networkCalls++; throw new Error('GitHub Pages has no itinerary API');}
+});
+vm.runInContext(script,githubPage);
+const github = code => vm.runInContext(code,githubPage);
 await github('initFirebase()');
-github('toggleItineraryEdit(); addToSchedule("spot-1", "day1"); updateItemNote("spot-1", "day1", "Meet at 10")');
-assert.match(document.getElementById('cloud-sync-status').innerHTML,/已儲存在此瀏覽器/);
-const reloaded = openGitHubPage();
-await reloaded('initFirebase()');
-assert.equal(reloaded('getSchedule("day1").ids[0]'),'spot-1');
-assert.equal(reloaded('getSchedule("day1").notes["spot-1"]'),'Meet at 10');
+github('addToSchedule("spot-2", "day1"); updateItemNote("spot-1", "day1", "Changed")');
+assert.equal(github('canEdit'),false);
+assert.equal(github('getSchedule("day1").ids.join(",")'),'spot-1');
+assert.equal(github('getSchedule("day1").notes["spot-1"]'),'Existing itinerary');
 assert.equal(networkCalls,0);
-console.log('Passed: GitHub Pages saves and reloads itinerary edits without an API.');
+console.log('Passed: GitHub Pages can read existing browser data with editing disabled.');
 
-const rows = [];
-const sheet = {
-  getLastRow: () => rows.length,
-  getLastColumn: () => Math.max(...rows.map(row => row.length)),
-  getMaxColumns: () => 26,
-  appendRow: row => rows.push(row),
-  getRange: (row, column, height, width) => ({
-    getValues: () => [Array.from({length:width}, (_, i) => rows[row - 1][column - 1 + i] ?? '')]
-  })
-};
-const workbook = {getSheetByName: () => rows.length ? sheet : null, insertSheet: () => sheet};
 const gas = vm.createContext({
-  SpreadsheetApp: {openById: () => workbook, flush(){}},
+  SpreadsheetApp: {openById: () => ({getSheetByName: () => null})},
   LockService: {getScriptLock: () => ({waitLock(){}, releaseLock(){}})},
   ContentService: {MimeType:{JSON:'json'},createTextOutput: body => ({setMimeType: () => body})}
 });
 vm.runInContext(fs.readFileSync('google-sheets/Code.gs','utf8'),gas);
-const endpoint = deployedScript.match(/const sheetsEndpoint = '(https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec)'/)[1];
-function openSheetsPage() {
-  const page = vm.createContext({...context,
-    window:{location:{hostname:'example.github.io'},addEventListener(){}},
-    fetch:async (url, options) => {
-      assert.equal(url,endpoint);
-      assert.equal(options.method,'POST');
-      const result = gas.doPost({postData:{contents:options.body}});
-      return {ok:true,json:async () => JSON.parse(result)};
-    }
-  });
-  vm.runInContext(deployedScript,page);
-  return code => vm.runInContext(code,page);
+vm.runInContext(fs.readFileSync('google-sheets/TravelStore.gs','utf8'),gas);
+const sheetsRequest = action => JSON.parse(gas.doPost({postData:{contents:JSON.stringify({action})}}));
+assert.equal(sheetsRequest('read').canEdit,false);
+for (const action of ['save','travel-save','travel-create','travel-copy','travel-delete']) {
+  assert.equal(sheetsRequest(action).error,'forbidden');
 }
-const phone = openSheetsPage();
-const stale = openSheetsPage();
+
+function createCloudSession() {
+  let tripData = null;
+  let revision = 1;
+  return {
+    latest: () => tripData,
+    open(window = {addEventListener(){}}) {
+      const page = vm.createContext({...context,window,
+        fetch: async (url, options = {}) => {
+          if (options.method === 'PUT') {
+            const update = JSON.parse(options.body);
+            if (update.revision !== revision) return {ok:false,status:409};
+            tripData = update.tripData;
+            return {ok:true,json:async () => ({revision:++revision})};
+          }
+          return {ok:true,json:async () => ({tripData:structuredClone(tripData),revision,canEdit:true,managed:true})};
+        }
+      });
+      vm.runInContext(script,page);
+      return {page, run:code => vm.runInContext(code,page)};
+    }
+  };
+}
+const cloudSession = createCloudSession();
+const openCloudPage = () => cloudSession.open().run;
+const phone = openCloudPage();
+const stale = openCloudPage();
 await phone('initFirebase()');
 await stale('initFirebase()');
 phone('toggleItineraryEdit(); addToSchedule("spot-1", "day1"); updateItemNote("spot-1", "day1", "手機新增")');
 await new Promise(setImmediate);
-const desktop = openSheetsPage();
+const desktop = openCloudPage();
 await desktop('initFirebase()');
 assert.equal(desktop('getSchedule("day1").notes["spot-1"]'),'手機新增');
 stale('toggleItineraryEdit(); addToSchedule("spot-2", "day1")');
 await new Promise(setImmediate);
 assert.equal(stale('syncConflict'),true);
-assert.equal(rows.length,3);
-console.log('Passed: Sheets access without a passphrase, append history, cross-device reload and stale revision protection.');
+console.log('Passed: authenticated cloud access, cross-device reload and stale revision protection.');
 
 const detailsForm = document.getElementById('trip-details-form');
 document.getElementById('edit-reminder').listeners.click();
@@ -223,7 +224,7 @@ for (const [key, value] of Object.entries({address:'新住宿地址',checkIn:'20
 }
 detailsForm.listeners.submit({preventDefault(){}});
 await new Promise(setImmediate);
-const anotherDevice = openSheetsPage();
+const anotherDevice = openCloudPage();
 await anotherDevice('initFirebase()');
 assert.equal(anotherDevice('tripData.reminder'),'先確認訂位\n記得帶雨具');
 assert.equal(anotherDevice('tripData.stay.address'),'新住宿地址');
@@ -247,7 +248,7 @@ detailsForm.elements.namedItem('departureDate').value = '2026-12-11';
 detailsForm.elements.namedItem('returnDate').value = '2026-12-15';
 detailsForm.listeners.submit({preventDefault(){}});
 await new Promise(setImmediate);
-const titleReloaded = openSheetsPage();
+const titleReloaded = openCloudPage();
 await titleReloaded('initFirebase()');
 assert.equal(document.getElementById('trip-header-title').textContent,'冬日宜蘭旅行');
 assert.equal(document.getElementById('trip-header-dates').textContent,'2026/12/11 – 12/15');
@@ -266,7 +267,7 @@ document.getElementById('edit-trip-title').listeners.click();
 detailsForm.elements.namedItem('returnDate').value = '2026-12-11';
 detailsForm.listeners.submit({preventDefault(){}});
 await new Promise(setImmediate);
-const singleDay = openSheetsPage();
+const singleDay = openCloudPage();
 await singleDay('initFirebase()');
 assert.equal(singleDay('Object.keys(dayLabels).length'),1);
 assert.equal(document.getElementById('trip-header-dates').textContent,'2026/12/11');
@@ -276,7 +277,7 @@ detailsForm.elements.namedItem('departureDate').value = '2026-12-12';
 detailsForm.elements.namedItem('returnDate').value = '2026-12-15';
 detailsForm.listeners.submit({preventDefault(){}});
 await new Promise(setImmediate);
-const restoredTrip = openSheetsPage();
+const restoredTrip = openCloudPage();
 await restoredTrip('initFirebase()');
 assert.equal(restoredTrip('getSchedule("day1").notes["spot-1"]'),'手機新增');
 assert.equal(restoredTrip('getSchedule("day4").ids[0]'),'spot-1');
@@ -310,19 +311,19 @@ for (const id of ['trip-stay','trip-details-dialog','place-dialog']) {
 }
 console.log('Passed: header opens lodging details and dialogs close on backdrop clicks.');
 
-const previewStorage = new Map();
-let previewWrites = 0;
-const previewPage = vm.createContext({...context,
-  window:{location:{hostname:'localhost'},addEventListener(){}},
-  crypto:webcrypto, TextEncoder,
-  sessionStorage:{getItem:key => previewStorage.get(key) ?? null,setItem:(key,value) => previewStorage.set(key,value),removeItem:key => previewStorage.delete(key)},
-  fetch:async (url,{body}) => {
-    if (JSON.parse(body).action !== 'read') previewWrites++;
-    return {ok:true,json:async () => ({revision:1,canEdit:true,tripData:null})};
-  }
+const filePage = vm.createContext({...context,
+  window:{location:{hostname:'',protocol:'file:'},addEventListener(){}},
+  sessionStorage:{getItem: () => JSON.stringify({day1:{ids:['spot-1'],notes:{}}})}
 });
-vm.runInContext(deployedScript,previewPage);
-const preview = code => vm.runInContext(code,previewPage);
+vm.runInContext(deployedScript,filePage);
+const file = code => vm.runInContext(code,filePage);
+await file('initFirebase()');
+file('addToSchedule("spot-2", "day1")');
+assert.equal(file('getSchedule("day1").ids.join(",")'),'spot-1');
+assert.equal(file('canEdit'),false);
+
+const previewSession = createCloudSession();
+const {page:previewPage, run:preview} = previewSession.open({location:{hostname:'localhost'},addEventListener(){}});
 await preview('initFirebase()');
 preview('addToSchedule("spot-1", "day1"); addToSchedule("spot-2", "day1"); moveItem(1, -1, "day1")');
 assert.equal(preview('getSchedule("day1").ids.join(",")'),'spot-2,spot-1');
@@ -330,15 +331,9 @@ preview('updateItemNote("spot-1", "day1", "09:30 抵達"); moveToDay("spot-1", "
 assert.equal(preview('getSchedule("day2").notes["spot-1"]'),'09:30 抵達');
 preview('addToSchedule("spot-3", "day2")');
 document.getElementById('undo-add').listeners.click();
-assert.deepEqual(JSON.parse(previewStorage.get('yilan_trip_preview')).day2.ids,['spot-1']);
-assert.equal(previewWrites,0);
-console.log('Passed: direct addition, reordering, moving with notes, undo and isolated preview storage.');
-
-previewStorage.set('yilan_trip_preview_lock', JSON.stringify({digest:'legacy'}));
-await preview('initFirebase()');
-assert.equal(preview('canEdit'),true);
-assert.equal(previewWrites,0);
-console.log('Passed: old preview lock does not block editing.');
+await new Promise(setImmediate);
+assert.deepEqual(previewSession.latest().day2.ids,['spot-1']);
+console.log('Passed: direct addition, reordering, moving with notes, and undo as the creator.');
 
 preview('addToSchedule("spot-3", "day1"); addToSchedule("spot-4", "day1"); toggleItineraryEdit()');
 const frames = new Map();
@@ -419,7 +414,8 @@ form.listeners.submit({preventDefault(){},target:form});
 assert.equal(document.getElementById('place-error').textContent,'請至少填寫地址或地圖網址。');
 form.values.mapUrl = 'https://maps.app.goo.gl/example';
 form.listeners.submit({preventDefault(){},target:form});
-const mapOnly = JSON.parse(previewStorage.get('yilan_trip_preview')).customItems.at(-1);
+await new Promise(setImmediate);
+const mapOnly = previewSession.latest().customItems.at(-1);
 assert.equal(mapOnly.location,'');
 assert.equal(mapOnly.tag,'');
 assert.equal(mapOnly.mapUrl,'https://maps.app.goo.gl/example');
