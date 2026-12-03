@@ -343,7 +343,8 @@ body > .reorder-lifted {
 }
 
 
-#cloud-sync-status[hidden] { display: none; }
+#cloud-sync-status[hidden],
+#open-stay[hidden] { display: none; }
 
 #share-expired-message {
     margin: 0;

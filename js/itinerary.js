@@ -839,6 +839,7 @@ async function requestItinerary(options) {
 function showShareExpired() {
     document.getElementById('cloud-sync-status').hidden = true;
     document.getElementById('trip-header-summary').hidden = true;
+    document.getElementById('open-stay').hidden = true;
     const message = document.getElementById('share-expired-message');
     message.textContent = '分享網址已失效';
     message.hidden = false;
