@@ -25,11 +25,19 @@
         <button id="account-button" class="ui-control ui-small ui-square ui-icon-16 account-icon" aria-controls="account-menu" type="button" aria-label="登入／註冊" title="登入／註冊" hidden>
             <i class="fa-solid fa-user" aria-hidden="true"></i>
         </button>
-        <dialog id="account-menu" class="account-menu" aria-label="帳戶">
-            <h2 class="account-menu-title">帳戶</h2>
-            <div class="account-menu-items">
-                <button id="open-account-info" class="ui-control ui-large" type="button">帳戶資訊</button>
-                <button id="account-logout" class="ui-control ui-large" type="button">登出</button>
+        <dialog id="account-menu" class="account-menu" aria-labelledby="account-menu-title">
+            <div class="dialog-layout">
+                <h2 id="account-menu-title" class="account-menu-title" tabindex="-1" autofocus>帳戶</h2>
+                <div class="dialog-body">
+                    <dl class="account-info">
+                        <dt>名稱</dt><dd id="account-info-name"></dd>
+                        <dt>帳號</dt><dd id="account-info-email"></dd>
+                    </dl>
+                    <button id="open-change-password" class="ui-control ui-large dialog-button ui-action-edit" type="button">修改密碼</button>
+                </div>
+                <div class="dialog-actions">
+                    <button id="account-logout" class="ui-control ui-large dialog-button ui-action-edit" type="button">登出</button>
+                </div>
             </div>
         </dialog>
     </header>
@@ -98,19 +106,6 @@
                 <button id="account-submit" class="ui-control ui-large dialog-button dialog-button-primary" name="action" value="login">登入</button>
             </div>
         </form>
-    </dialog>
-    <dialog id="account-info-dialog" class="remove-dialog" aria-labelledby="account-info-title">
-        <div class="dialog-layout">
-            <h2 id="account-info-title">帳戶資訊</h2>
-            <dl class="dialog-body account-info">
-                <dt>名稱</dt><dd id="account-info-name"></dd>
-                <dt>帳號</dt><dd id="account-info-email"></dd>
-            </dl>
-            <div class="dialog-actions">
-                <button class="ui-control ui-large ui-action-edit dialog-button" type="button" data-close>關閉</button>
-                <button id="open-change-password" class="ui-control ui-large dialog-button dialog-button-primary" type="button">修改密碼</button>
-            </div>
-        </div>
     </dialog>
     <dialog id="share-dialog" class="remove-dialog" aria-labelledby="share-title">
         <form id="share-form" class="dialog-layout">

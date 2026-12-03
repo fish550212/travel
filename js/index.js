@@ -27,7 +27,6 @@ if (loginReturn && !/^\/code_artifact\.html(?:\?trip=trip-[a-f0-9-]{36})?(?:#sha
 const accountButton = document.getElementById('account-button');
 const accountMenu = document.getElementById('account-menu');
 const mobileAccountMenu = window.matchMedia('(max-width: 640px)');
-const accountInfo = document.getElementById('account-info-dialog');
 const accountDialog = document.getElementById('account-dialog');
 const accountForm = document.getElementById('account-form');
 const accountStatus = document.getElementById('account-status');
@@ -70,11 +69,12 @@ shareDialog.addEventListener('cancel', event => {
     if (shareVisibility.disabled) event.preventDefault();
 });
 
-for (const dialog of [accountDialog, accountInfo, shareDialog]) {
+for (const dialog of [accountDialog, shareDialog]) {
     dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
 }
 
-for (const dialog of [accountDialog, accountInfo]) {
+{
+    const dialog = accountDialog;
     let startedOnBackdrop = false;
     const isBackdrop = event => {
         if (event.target !== dialog) return false;
@@ -215,6 +215,8 @@ async function changeAccount(action, fields = {}) {
 
 function setAccountMenu(open) {
     if (open && !accountMenu.open) {
+        document.getElementById('account-info-name').textContent = signedIn.displayName || '未設定';
+        document.getElementById('account-info-email').textContent = signedIn.email;
         if (mobileAccountMenu.matches) accountMenu.showModal();
         else accountMenu.show();
     } else if (!open && accountMenu.open) {
@@ -249,15 +251,6 @@ mobileAccountMenu.addEventListener('change', () => {
     accountButton.focus();
 });
 
-document.getElementById('open-account-info').addEventListener('click', () => {
-    if (!signedIn) return;
-    document.getElementById('account-info-name').textContent = signedIn.displayName || '未設定';
-    document.getElementById('account-info-email').textContent = signedIn.email;
-    setAccountMenu(false);
-    accountButton.focus();
-    accountInfo.showModal();
-});
-
 document.getElementById('account-logout').addEventListener('click', async () => {
     setAccountMenu(false);
     accountButton.disabled = true;
@@ -270,7 +263,7 @@ document.getElementById('account-logout').addEventListener('click', async () => 
 });
 
 document.getElementById('open-change-password').addEventListener('click', () => {
-    accountInfo.close();
+    setAccountMenu(false);
     openAccount('change-password');
     currentPassword.focus();
 });

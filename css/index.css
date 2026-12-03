@@ -105,12 +105,12 @@ h1 { margin: 0; font-size: 1.125rem; }
 .remove-dialog p { overflow-wrap: anywhere; }
 
 @media (prefers-reduced-motion: no-preference) {
-    :is(#account-dialog, #account-info-dialog),
-    :is(#account-dialog, #account-info-dialog)::backdrop {
+    #account-dialog,
+    #account-dialog::backdrop {
         transition: opacity 180ms ease-out, display 180ms allow-discrete, overlay 180ms allow-discrete;
     }
-    :is(#account-dialog, #account-info-dialog):not([open]),
-    :is(#account-dialog, #account-info-dialog):not([open])::backdrop {
+    #account-dialog:not([open]),
+    #account-dialog:not([open])::backdrop {
         opacity: 0;
     }
 }
@@ -227,7 +227,7 @@ h1 { margin: 0; font-size: 1.125rem; }
     z-index: 5;
     inset: calc(100% + .25rem) auto auto auto;
     inset-inline-end: max(1rem, env(safe-area-inset-right, 0px));
-    min-inline-size: 9rem;
+    inline-size: min(20rem, 90vw);
     margin: 0;
     padding: 0;
     border: 1px solid #e2e8f0;
@@ -236,24 +236,12 @@ h1 { margin: 0; font-size: 1.125rem; }
     color: #1e293b;
     box-shadow: 0 6px 16px rgb(15 23 42 / 14%);
 }
-.account-menu-items > button {
-    display: block;
-    inline-size: 100%;
-    padding-inline: .75rem;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    text-align: start;
-    cursor: pointer;
-}
-.account-menu-items > button:hover, .account-menu-items > button:focus-visible { background: #f3f4f6; }
-.account-menu-items > button:focus-visible { outline: 2px solid #0369a1; outline-offset: -2px; }
-.account-menu-title { display: none; }
-.account-menu-items {
-    display: grid;
-    row-gap: 5px;
-    padding: 5px .25rem;
-}
+.account-menu-title { margin: 0; font-size: 1.125rem; }
+.account-menu-title:focus { outline: none; }
+.account-menu .dialog-button { background: #fff; color: inherit; }
+.account-menu .dialog-button:enabled:hover { background: #f3f4f6; }
+#open-change-password { margin-block-start: 1rem; }
+#account-logout { flex: 1; }
 
 @media (max-width: 640px) {
     dialog.account-menu[open] {
@@ -266,29 +254,6 @@ h1 { margin: 0; font-size: 1.125rem; }
         border-radius: 12px;
     }
     .account-menu::backdrop { background: rgb(15 23 42 / 50%); }
-    .account-menu-title {
-        display: flex;
-        align-items: center;
-        block-size: 60px;
-        margin: 0;
-        padding-inline: clamp(1rem, 3vw, 1.5rem);
-        border-block-end: 1px solid #e2e8f0;
-        font-size: 1.125rem;
-    }
-    .account-menu-items {
-        padding-inline: clamp(1rem, 3vw, 1.5rem);
-        background: #f8fafc;
-    }
-    .account-menu-items > button { min-block-size: 48px; }
-    .account-menu-items > button + button { position: relative; }
-    .account-menu-items > button + button::before {
-        content: '';
-        position: absolute;
-        inset-inline: 0;
-        inset-block-start: -3px;
-        border-block-start: 1px solid #e2e8f0;
-        pointer-events: none;
-    }
 }
 
 .account-info { margin: 0; display: grid; gap: .25rem; }
