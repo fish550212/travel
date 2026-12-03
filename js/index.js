@@ -77,6 +77,22 @@ for (const dialog of [accountDialog, accountInfo, shareDialog]) {
     dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
 }
 
+for (const dialog of [accountDialog, accountInfo]) {
+    let startedOnBackdrop = false;
+    const isBackdrop = event => {
+        if (event.target !== dialog) return false;
+        const {left, right, top, bottom} = dialog.getBoundingClientRect();
+        return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
+    };
+    dialog.addEventListener('pointerdown', event => {
+        startedOnBackdrop = isBackdrop(event);
+    });
+    dialog.addEventListener('click', event => {
+        if (startedOnBackdrop && isBackdrop(event)) dialog.close();
+        startedOnBackdrop = false;
+    });
+}
+
 function updateResetButton() {
     clearTimeout(resetCooldownTimer);
     if (accountSubmit.value !== 'reset') return;
@@ -102,6 +118,7 @@ function showAccountMode(mode) {
     const hideEmail = newPassword || verify || registrationSent;
     document.getElementById('account-email-field').hidden = hideEmail;
     accountEmail.disabled = hideEmail;
+    accountEmail.value = '';
     document.getElementById('account-confirm-field').hidden = !newPassword;
     confirmPassword.disabled = !newPassword;
     confirmPassword.value = '';
