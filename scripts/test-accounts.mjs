@@ -81,7 +81,17 @@ assert.equal((await send(share('edit'),{method:'POST',cookie:other})).status,404
 
 const beforeShare = await (await send(trip,{cookie:owner})).json();
 const {token:view} = await (await send(share('view'),{method:'POST',cookie:owner})).json();
-assert.equal((await send(trip,{token:view})).status,401);
+const guestView = await send(trip,{token:view});
+assert.equal(guestView.status,200);
+const guestTrip = await guestView.json();
+assert.equal(guestTrip.visibility,'private');
+assert.equal(guestTrip.canEdit,false);
+assert.deepEqual(guestTrip.tripData,beforeShare.tripData);
+assert.equal((await send(trip)).status,401);
+assert.equal((await (await send('/api/trips')).json()).trips.length,0);
+assert.equal((await send(trip,{method:'PUT',token:view,body:guestTrip})).status,403);
+assert.equal((await send(trip,{method:'DELETE',token:view})).status,403);
+assert.equal((await send('/api/trips?copy=1&trip=' + id,{method:'POST',token:view})).status,403);
 const {tripData,revision,canEdit,visibility} = await (await send(trip,{token:view,cookie:other})).json();
 assert.equal(visibility,'private');
 assert.equal(canEdit,false);
@@ -100,6 +110,7 @@ assert.equal((await send(trip,{method:'PUT',cookie:other,token:view,body:{tripDa
 assert.equal((await send(share('edit'),{method:'POST',cookie:owner})).status,400);
 const {token:edit} = await (await send(share('view'),{method:'POST',cookie:owner})).json();
 db.prepare("UPDATE itineraries SET payload = json_set(payload, '$.share.mode', 'edit') WHERE id = ?").run(id);
+assert.equal((await send(trip,{token:view})).status,404);
 assert.equal((await send(trip,{token:view,cookie:other})).status,404);
 assert.equal((await (await send('/api/trips',{cookie:other})).json()).trips.length,0);
 const formerEditor = await (await send(trip,{token:edit,cookie:other})).json();
@@ -134,6 +145,10 @@ assert.equal((await send(trip,{method:'PUT',cookie:unrelated,body:{tripData,revi
 assert.equal((await send(copyPath,{method:'POST',cookie:unrelated})).status,404);
 assert.equal((await send(trip,{token:view})).status,404);
 assert.equal((await send(trip,{token:edit})).status,200);
+assert.equal((await send(share('private'),{method:'POST',cookie:owner})).status,200);
+assert.equal((await send(trip)).status,401);
+assert.equal((await send(trip,{token:edit})).status,200);
+assert.equal((await send(share('public'),{method:'POST',cookie:owner})).status,200);
 assert.equal((await send(share('revoke'),{method:'POST',cookie:owner})).status,200);
 assert.equal((await send(trip,{token:edit})).status,404);
 assert.equal((await send(trip,{token:edit,cookie:owner})).status,404);
@@ -156,6 +171,7 @@ const ownerOnlyList = await (await send('/api/trips',{cookie:owner})).json();
 assert.equal(ownerOnlyList.trips[0].visibility,'owner');
 assert.equal(ownerOnlyList.trips[0].hasShare,false);
 assert.equal((await send(trip)).status,404);
+assert.equal((await send(trip,{token:beforeOwnerOnly})).status,404);
 assert.equal((await send(trip,{cookie:other})).status,404);
 assert.equal((await send(trip,{token:beforeOwnerOnly,cookie:other})).status,404);
 assert.equal((await send(trip,{cookie:owner})).status,200);

@@ -17,6 +17,8 @@ let hasLoadedTrips = false;
 let pendingRemoval;
 let signedIn;
 let sharingTrip;
+const shareLinkStorageKey = 'yilan-share-links';
+let savedShareLinks = new Map();
 const accountLink = new URLSearchParams(window.location.hash.slice(1));
 let loginReturn = accountLink.get('login');
 let resetToken;
@@ -55,15 +57,37 @@ const shareLinkNotice = document.getElementById('share-link-notice');
 function setShareBusy(busy) {
     for (const control of shareForm.querySelectorAll('button, select')) control.disabled = busy;
 }
+
+function restoreShareLinks(account) {
+    savedShareLinks.clear();
+    try {
+        const saved = JSON.parse(sessionStorage.getItem(shareLinkStorageKey));
+        if (account && saved?.accountId === account.id && Array.isArray(saved.links)) {
+            savedShareLinks = new Map(saved.links);
+        } else {
+            sessionStorage.removeItem(shareLinkStorageKey);
+        }
+    } catch { /* The dialog can retain links in memory if storage is unavailable. */ }
+}
+
+function rememberShareLink(id, token) {
+    if (token) savedShareLinks.set(id, token);
+    else if (!savedShareLinks.delete(id)) return;
+    try {
+        sessionStorage.setItem(shareLinkStorageKey, JSON.stringify({accountId:signedIn?.id, links:[...savedShareLinks]}));
+    } catch { /* Keep the in-memory value if storage is unavailable. */ }
+}
+
 function showShareState() {
     const ownerOnly = sharingTrip.visibility === 'owner';
+    const hasShare = !ownerOnly && sharingTrip.hasShare;
+    if (!hasShare) rememberShareLink(sharingTrip.id, null);
+    const token = hasShare && savedShareLinks.get(sharingTrip.id);
+    shareLink.value = token ? new URL(tripUrl(sharingTrip.id) + '#share=' + token, location.href).href : '';
+    shareLinkLabel.hidden = !token;
     shareLinkFields.hidden = generateShare.hidden = ownerOnly;
-    revokeShare.hidden = shareLinkNotice.hidden = ownerOnly || !sharingTrip.hasShare;
-    if (ownerOnly) {
-        shareLinkLabel.hidden = true;
-        shareLink.value = '';
-        shareStatus.textContent = '';
-    }
+    revokeShare.hidden = shareLinkNotice.hidden = !hasShare;
+    if (ownerOnly) shareStatus.textContent = '';
 }
 shareDialog.addEventListener('cancel', event => {
     if (shareVisibility.disabled) event.preventDefault();
@@ -363,9 +387,8 @@ shareForm.addEventListener('submit', async event => {
         if (!response.ok) throw new Error();
         const {token} = await response.json();
         sharingTrip.hasShare = !!token;
+        rememberShareLink(sharingTrip.id, token);
         showShareState();
-        shareLinkLabel.hidden = !token;
-        shareLink.value = token ? new URL(tripUrl(sharingTrip.id) + '#share=' + token, location.href).href : '';
         if (!token) shareStatus.textContent = '已撤銷分享，原有網址已失效。';
         else {
             try {
@@ -457,6 +480,7 @@ async function removeTrip(trip, entry, button) {
             return;
         }
         if (!response.ok) throw new Error('Could not remove trip');
+        rememberShareLink(trip.id, null);
         const neighbor = entry.nextElementSibling ?? entry.previousElementSibling;
         entry.remove();
         (neighbor?.querySelector('summary') ?? create).focus();
@@ -530,6 +554,7 @@ async function fetchTrips() {
         const response = await fetchTripApi('api/trips', {cache: 'no-store'});
         if (!response.ok) throw new Error('Could not load trips');
         const {trips, account, canEdit} = await response.json();
+        if (!hasLoadedTrips || signedIn?.id !== account?.id) restoreShareLinks(account);
         signedIn = account;
         accountButton.hidden = githubHosted;
         const accountLabel = account ? '帳戶選單' : '登入／註冊';
@@ -556,8 +581,6 @@ async function fetchTrips() {
                 shareForm.reset();
                 shareVisibility.value = trip.visibility;
                 showShareState();
-                shareLinkLabel.hidden = true;
-                shareLink.value = '';
                 shareStatus.textContent = '';
                 visibilityStatus.textContent = '';
                 shareDialog.showModal();

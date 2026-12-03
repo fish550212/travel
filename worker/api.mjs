@@ -406,7 +406,7 @@ async function handleTripRequest(request, env, url, origin, github, includeExamp
     const hasGrant = !!grant && JSON.parse(grant.payload).digest === share.digest;
     const shared = matchesLink || hasGrant;
     const isPublic = visibility === 'public';
-    if (!isPublic && !account) return json({error:'Sign-in required'}, 401);
+    if (!isPublic && !account && !matchesLink) return json({error:'Sign-in required'}, 401);
     if (!isPublic && !ownsTrip && !shared) return json({error:'Trip not found'}, 404);
     if (request.method === 'GET' && grantId && matchesLink && !hasGrant && !stored.deleted) {
       await env.DB.prepare(`INSERT INTO itineraries (id,payload)
