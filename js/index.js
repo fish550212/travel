@@ -19,11 +19,8 @@ let signedIn;
 let sharingTrip;
 const accountLink = new URLSearchParams(window.location.hash.slice(1));
 let loginReturn = accountLink.get('login');
-const accountLinkState = accountLink.has('reset') || accountLink.has('verify')
-    ? {reset:accountLink.get('reset'),verify:accountLink.get('verify')}
-    : history.state?.accountLink;
-let resetToken = accountLinkState?.reset;
-let verificationToken = accountLinkState?.verify;
+let resetToken;
+let verificationToken;
 if (loginReturn && !/^\/code_artifact\.html(?:\?trip=trip-[a-f0-9-]{36})?(?:#share=[a-f0-9-]{72})?$/.test(loginReturn)) {
     loginReturn = null;
 }
@@ -165,6 +162,23 @@ function openAccount(mode = verificationToken ? 'verify' : resetToken ? 'new-pas
     accountForm.reset();
     showAccountMode(mode);
     if (!accountDialog.open) accountDialog.showModal();
+}
+
+function openLinkedAccountForm(link, savedLink) {
+    if (!cloudHosted) return;
+    const urlLink = {reset:link.get('reset'),verify:link.get('verify')};
+    const hasUrlLink = urlLink.reset || urlLink.verify;
+    const activeLink = hasUrlLink ? urlLink : savedLink;
+    if (!activeLink?.reset && !activeLink?.verify) return;
+
+    resetToken = activeLink.reset;
+    verificationToken = activeLink.verify;
+    if (hasUrlLink) {
+        history.replaceState({...history.state,accountLink:activeLink}, '', location.pathname + location.search);
+    }
+    openAccount();
+    if (verificationToken) accountStatus.textContent = '請輸入註冊時設定的密碼以完成驗證。';
+    accountPassword.focus();
 }
 
 async function changeAccount(action, fields = {}) {
@@ -617,14 +631,12 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pageshow', event => {
     if (event.persisted) void loadTrips();
 });
+window.addEventListener('hashchange', () => {
+    openLinkedAccountForm(new URLSearchParams(window.location.hash.slice(1)));
+});
+openLinkedAccountForm(accountLink, history.state?.accountLink);
 void loadTrips().then(() => {
-    if (!cloudHosted) return;
-    if (resetToken || verificationToken) {
-        history.replaceState({...history.state,accountLink:accountLinkState}, '', location.pathname + location.search);
-        openAccount();
-        accountPassword.focus();
-        return;
-    }
+    if (!cloudHosted || resetToken || verificationToken) return;
     if (!loginReturn) return;
     if (signedIn) window.location.replace(loginReturn);
     else openAccount();
