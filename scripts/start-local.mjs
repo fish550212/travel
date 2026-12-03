@@ -4,6 +4,7 @@ import {mkdir, readFile} from 'node:fs/promises';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {fileURLToPath} from 'node:url';
+import {parseEnv} from 'node:util';
 import {DatabaseSync} from 'node:sqlite';
 import {api} from '../worker/api.mjs';
 import {previewMap} from './maps-preview.mjs';
@@ -46,10 +47,14 @@ const DB = {
   }
 };
 
+const resendConfig = await readFile(new URL('resend.env', data), 'utf8').then(parseEnv, error => {
+  if (error.code === 'ENOENT') return {};
+  throw error;
+});
 const apiEnv = {
   DB,
-  YILAN_RESEND_API_KEY: process.env.YILAN_RESEND_API_KEY,
-  YILAN_RESET_FROM: process.env.YILAN_RESET_FROM
+  YILAN_RESEND_API_KEY: process.env.YILAN_RESEND_API_KEY || resendConfig.YILAN_RESEND_API_KEY,
+  YILAN_RESET_FROM: process.env.YILAN_RESET_FROM || resendConfig.YILAN_RESET_FROM
 };
 
 const html = 'text/html; charset=utf-8';
