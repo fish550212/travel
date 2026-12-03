@@ -239,7 +239,6 @@ h1 { margin: 0; font-size: 1.125rem; }
 .account-menu-items > button {
     display: block;
     inline-size: 100%;
-    margin-block: 5px;
     padding-inline: .75rem;
     border: 0;
     background: transparent;
@@ -252,7 +251,8 @@ h1 { margin: 0; font-size: 1.125rem; }
 .account-menu-title { display: none; }
 .account-menu-items {
     display: grid;
-    padding: .25rem;
+    row-gap: 5px;
+    padding: 5px .25rem;
 }
 
 @media (max-width: 640px) {
@@ -276,7 +276,7 @@ h1 { margin: 0; font-size: 1.125rem; }
         font-size: 1.125rem;
     }
     .account-menu-items {
-        padding: .5rem clamp(1rem, 3vw, 1.5rem);
+        padding-inline: clamp(1rem, 3vw, 1.5rem);
         background: #f8fafc;
     }
     .account-menu-items > button { min-block-size: 48px; }
@@ -285,7 +285,7 @@ h1 { margin: 0; font-size: 1.125rem; }
         content: '';
         position: absolute;
         inset-inline: 0;
-        inset-block-start: -6px;
+        inset-block-start: -3px;
         border-block-start: 1px solid #e2e8f0;
         pointer-events: none;
     }
