@@ -52,10 +52,12 @@ const resetDuration = 15 * 60 * 1000;
 
 async function requestAccountReset(env, url, email) {
   if (!validEmail(email)) return json({error:'Invalid email'}, 400);
-  if (!env.YILAN_RESEND_API_KEY || !env.YILAN_RESET_FROM) return json({error:'Email delivery unavailable'}, 503);
   const db = env.DB;
   if (!await belowAccountLimit(db, 'reset-rate', 10)) return json({error:'Too many attempts'}, 429);
   const id = await accountKey(email);
+  const account = await db.prepare('SELECT id FROM itineraries WHERE id = ?').bind(id).first();
+  if (!account) return json({error:'Account not found'}, 404);
+  if (!env.YILAN_RESEND_API_KEY || !env.YILAN_RESET_FROM) return json({error:'Email delivery unavailable'}, 503);
   const token = crypto.randomUUID() + crypto.randomUUID();
   const digest = await keyDigest(token);
   const now = Date.now();

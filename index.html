@@ -75,6 +75,7 @@
         <form id="account-form" class="dialog-layout">
             <h2 id="account-title">登入</h2>
             <div class="dialog-body account-fields">
+                <p id="account-status" class="dialog-status" role="status"></p>
                 <label id="account-email-field"><span id="account-email-label">帳號</span><input placeholder="輸入信箱" name="email" type="email" autocomplete="username" maxlength="254" required></label>
                 <label id="account-password-field"><span id="account-password-label">密碼</span><input placeholder="輸入密碼" name="password" type="password" autocomplete="current-password" minlength="6" maxlength="128" required></label>
                 <label id="account-name-field" hidden>使用者名稱
@@ -83,7 +84,6 @@
                 <label id="account-confirm-field" hidden>確認新密碼
                     <input name="confirmPassword" type="password" placeholder="再次輸入新密碼" autocomplete="new-password" minlength="6" maxlength="128" required disabled>
                 </label>
-                <p id="account-status" role="status"></p>
                 <div id="account-links" class="account-links">
                     <button class="account-text-button" type="button" data-account-mode="reset">忘記密碼</button>
                     <button class="account-text-button" type="button" data-account-mode="register">註冊帳號</button>
@@ -112,16 +112,16 @@
         <form id="share-form" class="dialog-layout">
             <h2 id="share-title">行程權限與分享</h2>
             <div class="dialog-body account-fields">
-                <p id="visibility-status" role="status"></p>
+                <p id="visibility-status" class="dialog-status" role="status"></p>
                 <label>行程隱私設定
                     <select name="visibility"><option value="owner">只有自己</option><option value="private">私人</option><option value="public">公開（所有人可觀看）</option></select>
                 </label>
 
                 <div id="share-link-fields" hidden>
+                    <p id="share-status" class="dialog-status" role="status"></p>
                     <p>持有網址並登入的使用者可以觀看行程。</p>
                     <p id="share-link-notice" hidden>建立新網址會使舊網址失效。</p>
                     <label id="share-link-label" hidden>分享網址 <input id="share-link" type="url" readonly></label>
-                    <p id="share-status" role="status"></p>
                 </div>
             </div>
             <div class="dialog-actions">

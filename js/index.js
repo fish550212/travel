@@ -31,6 +31,10 @@ const accountDialog = document.getElementById('account-dialog');
 const accountForm = document.getElementById('account-form');
 const accountStatus = document.getElementById('account-status');
 const accountSubmit = document.getElementById('account-submit');
+const resetCooldownKey = 'yilan-password-reset-cooldown';
+const resetCooldownMs = 60_000;
+let resetCooldownUntil = Number(sessionStorage.getItem(resetCooldownKey)) || 0;
+let resetCooldownTimer;
 const accountEmail = accountForm.elements.namedItem('email');
 const accountPassword = accountForm.elements.namedItem('password');
 const confirmPassword = accountForm.elements.namedItem('confirmPassword');
@@ -68,6 +72,20 @@ for (const dialog of [accountDialog, accountInfo, shareDialog]) {
     dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
 }
 
+function updateResetButton() {
+    clearTimeout(resetCooldownTimer);
+    if (accountSubmit.value !== 'reset') return;
+
+    const remaining = Math.max(0, resetCooldownUntil - Date.now());
+    accountSubmit.disabled = remaining > 0;
+    accountSubmit.textContent = remaining
+        ? `重新寄送（${Math.ceil(remaining / 1000)} 秒）`
+        : '寄送重設信';
+    if (remaining) {
+        resetCooldownTimer = setTimeout(updateResetButton, remaining % 1000 || 1000);
+    }
+}
+
 function showAccountMode(mode) {
     const login = mode === 'login';
     const reset = mode === 'reset';
@@ -94,6 +112,8 @@ function showAccountMode(mode) {
     accountStatus.textContent = '';
     accountSubmit.value = mode;
     accountSubmit.textContent = reset ? '寄送重設信' : newPassword ? '儲存新密碼' : title;
+    accountSubmit.disabled = false;
+    updateResetButton();
 }
 
 for (const button of accountForm.querySelectorAll('[data-account-mode]')) {
@@ -116,6 +136,7 @@ async function changeAccount(action, fields = {}) {
         body:JSON.stringify({action,...fields})
     });
     if (!response.ok) {
+        if (action === 'reset' && response.status === 404) throw new Error('查無此帳號，請確認輸入的信箱。');
         const errors = {400:'請檢查信箱、密碼和使用者名稱。',401:'信箱或密碼錯誤。',409:'此信箱已註冊。',429:'嘗試次數過多，請稍後再試。'};
         const resetErrors = {400:'請檢查信箱或密碼格式。',410:'重設連結無效或已過期，請重新申請。',503:'目前無法寄送重設信，請稍後再試。'};
         const message = (action === 'reset' || action === 'new-password') && resetErrors[response.status];
@@ -186,8 +207,15 @@ document.getElementById('account-logout').addEventListener('click', async () => 
     }
 });
 
+accountEmail.addEventListener('input', () => {
+    if (accountSubmit.value === 'reset' && Date.now() >= resetCooldownUntil) {
+        accountStatus.textContent = '';
+    }
+});
+
 accountForm.addEventListener('submit', async event => {
     event.preventDefault();
+    if (accountSubmit.disabled) return;
     const action = accountSubmit.value;
     const {confirmPassword:confirmation, ...fields} = Object.fromEntries(new FormData(accountForm));
     accountStatus.textContent = '';
@@ -203,7 +231,9 @@ accountForm.addEventListener('submit', async event => {
     try {
         await changeAccount(action, fields);
         if (action === 'reset') {
-            accountStatus.textContent = '如果這個信箱已註冊，你會收到密碼重設信。';
+            resetCooldownUntil = Date.now() + resetCooldownMs;
+            sessionStorage.setItem(resetCooldownKey, String(resetCooldownUntil));
+            accountStatus.textContent = '已寄送密碼重設信';
             return;
         }
         if (action === 'new-password') {
@@ -217,9 +247,12 @@ accountForm.addEventListener('submit', async event => {
         accountDialog.close();
         accountForm.reset();
     } catch (error) {
-        accountStatus.textContent = error.message;
+        if (action !== 'reset' || accountEmail.value === fields.email) {
+            accountStatus.textContent = error.message;
+        }
     } finally {
         for (const button of accountForm.querySelectorAll('button')) button.disabled = false;
+        updateResetButton();
     }
 });
 
@@ -270,7 +303,7 @@ shareForm.addEventListener('submit', async event => {
             } catch {
                 shareLink.focus();
                 shareLink.select();
-                shareStatus.textContent = '請複製上方網址。';
+                shareStatus.textContent = '請複製下方網址。';
             }
         }
     } catch {

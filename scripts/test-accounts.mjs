@@ -167,7 +167,9 @@ globalThis.fetch = async (url, request) => {
   return Response.json({id:'test-message'});
 };
 try {
-  assert.equal((await requestReset('unknown@example.test')).status,202);
+  const unknown = await requestReset('unknown@example.test');
+  assert.equal(unknown.status,404);
+  assert.deepEqual(await unknown.json(),{error:'Account not found'});
   assert.equal(messages.length,0);
   const request = await requestReset('OWNER@example.test');
   assert.equal(request.status,202);
