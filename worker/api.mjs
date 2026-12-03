@@ -28,6 +28,10 @@ async function belowAccountLimit(db, id, max) {
     payload = excluded.payload WHERE payload <> excluded.payload OR revision < ?`).bind(id,minute,max).run();
   return !!result.meta.changes;
 }
+async function belowSourceLimit(request, db, action, max) {
+  const source = (request.cf && request.headers.get('CF-Connecting-IP')) || 'local';
+  return belowAccountLimit(db, action + '-source:' + await keyDigest(source), max);
+}
 function validEmail(email) {
   return typeof email === 'string' && email.length <= 254 && /^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(email);
 }
@@ -50,39 +54,45 @@ function accountCookie(url, token, seconds) {
 }
 const resetDuration = 15 * 60 * 1000;
 
-async function requestAccountReset(env, url, email) {
+function canSendAccountEmail(env) {
+  return !!(env.YILAN_RESEND_API_KEY && env.YILAN_RESET_FROM);
+}
+
+async function sendAccountEmail(env, email, subject, text) {
+  const response = await fetch('https://api.resend.com/emails', {
+    method:'POST',
+    headers:{Authorization:'Bearer ' + env.YILAN_RESEND_API_KEY,'Content-Type':'application/json'},
+    signal:AbortSignal.timeout(8000),
+    body:JSON.stringify({from:env.YILAN_RESET_FROM,to:[email],subject,text})
+  });
+  if (!response.ok) throw new Error('Email provider rejected the request');
+}
+
+async function requestAccountReset(request, env, url, email) {
   if (!validEmail(email)) return json({error:'Invalid email'}, 400);
   const db = env.DB;
-  if (!await belowAccountLimit(db, 'reset-rate', 10)) return json({error:'Too many attempts'}, 429);
   const id = await accountKey(email);
+  if (!await belowSourceLimit(request, db, 'reset', 10) ||
+      !await belowAccountLimit(db, 'reset-email:' + id, 3)) return json({error:'Too many attempts'}, 429);
   const account = await db.prepare('SELECT id FROM itineraries WHERE id = ?').bind(id).first();
   if (!account) return json({error:'Account not found'}, 404);
-  if (!env.YILAN_RESEND_API_KEY || !env.YILAN_RESET_FROM) return json({error:'Email delivery unavailable'}, 503);
+  if (!canSendAccountEmail(env)) return json({error:'Email delivery unavailable'}, 503);
   const token = crypto.randomUUID() + crypto.randomUUID();
   const digest = await keyDigest(token);
   const now = Date.now();
   const updated = await db.prepare(`UPDATE itineraries SET payload = json_set(payload, '$.reset', json(?))
     WHERE id = ? AND coalesce(json_extract(payload, '$.reset.expires'), 0) <= ?`)
     .bind(JSON.stringify({digest,expires:now + resetDuration}),id,now + resetDuration - 60000).run();
-  if (updated.meta.changes) {
-    const link = new URL('/#reset=' + token, url.origin);
-    try {
-      const response = await fetch('https://api.resend.com/emails', {
-        method:'POST',
-        headers:{Authorization:'Bearer ' + env.YILAN_RESEND_API_KEY,'Content-Type':'application/json'},
-        signal:AbortSignal.timeout(8000),
-        body:JSON.stringify({
-          from:env.YILAN_RESET_FROM,to:[email.toLowerCase()],
-          subject:'魚你同行｜重設密碼',
-          text:'請在 15 分鐘內開啟以下連結設定新密碼。若你沒有提出申請，可忽略這封信。\n\n' + link.href
-        })
-      });
-      if (!response.ok) throw new Error('Email provider rejected the request');
-    } catch {
-      await db.prepare(`UPDATE itineraries SET payload = json_remove(payload, '$.reset')
-        WHERE id = ? AND json_extract(payload, '$.reset.digest') = ?`).bind(id,digest).run();
-      console.error('Password reset email could not be sent');
-    }
+  if (!updated.meta.changes) return json({error:'Too many attempts'}, 429);
+  const link = new URL('/#reset=' + token, url.origin);
+  try {
+    await sendAccountEmail(env,email.toLowerCase(),'魚你同行｜重設密碼',
+      '請在 15 分鐘內開啟以下連結設定新密碼。若你沒有提出申請，可忽略這封信。\n\n' + link.href);
+  } catch {
+    await db.prepare(`UPDATE itineraries SET payload = json_remove(payload, '$.reset')
+      WHERE id = ? AND json_extract(payload, '$.reset.digest') = ?`).bind(id,digest).run();
+    console.error('Password reset email could not be sent');
+    return json({error:'Email delivery unavailable'}, 503);
   }
   return json({accepted:true}, 202);
 }
@@ -112,6 +122,84 @@ async function finishAccountReset(request, db, url, {token,password}) {
   return response;
 }
 
+async function requestRegistration(env, url, email, password, displayName) {
+  const db = env.DB;
+  const id = await accountKey(email);
+  if (await db.prepare('SELECT id FROM itineraries WHERE id = ?').bind(id).first()) {
+    return json({error:'Email already registered'}, 409);
+  }
+  if (!canSendAccountEmail(env)) return json({error:'Email delivery unavailable'}, 503);
+  const token = crypto.randomUUID() + crypto.randomUUID();
+  const digest = await keyDigest(token);
+  const salt = crypto.randomUUID();
+  const passwordDigest = await accountPasswordDigest(password,salt);
+  const now = Date.now();
+  const pendingId = 'registration:' + id;
+  const result = await db.prepare(`INSERT INTO itineraries (id,payload) VALUES (?,?)
+    ON CONFLICT(id) DO UPDATE SET payload = excluded.payload
+    WHERE json_extract(payload, '$.expires') <= ?`)
+    .bind(pendingId,JSON.stringify({email,digest,salt,passwordDigest,displayName,expires:now + resetDuration}),
+      now + resetDuration - 60000).run();
+  if (!result.meta.changes) return json({error:'Verification already requested'}, 409);
+  const link = new URL('/#verify=' + token,url.origin);
+  try {
+    await sendAccountEmail(env,email,'魚你同行｜驗證註冊信箱',
+      '請在 15 分鐘內開啟以下連結，輸入註冊時設定的密碼完成驗證。若你沒有提出申請，可忽略這封信。\n\n' + link.href);
+  } catch {
+    await db.prepare("DELETE FROM itineraries WHERE id = ? AND json_extract(payload, '$.digest') = ?").bind(pendingId,digest).run();
+    return json({error:'Email delivery unavailable'}, 503);
+  }
+  return json({accepted:true}, 202);
+}
+
+async function verifyRegistration(request, db, {token,password}) {
+  if (!/^[a-f0-9-]{72}$/.test(typeof token === 'string' ? token : '') ||
+      !validAccountPassword(password)) {
+    return json({error:'Invalid registration details'}, 400);
+  }
+  const digest = await keyDigest(token);
+  const pending = await db.prepare(`SELECT id,payload FROM itineraries WHERE id LIKE 'registration:%'
+    AND json_extract(payload,'$.digest') = ? AND json_extract(payload,'$.expires') > ?`).bind(digest,Date.now()).first();
+  if (!pending) return json({error:'Verification link expired or invalid'}, 410);
+  if (!await belowAccountLimit(db,'verification-account:' + pending.id,6)) {
+    return json({error:'Too many attempts'},429);
+  }
+  const {email,salt,passwordDigest,displayName} = JSON.parse(pending.payload);
+  if (!salt || await accountPasswordDigest(password,salt) !== passwordDigest) {
+    return json({error:'Invalid registration password'}, 401);
+  }
+  const record = {salt,digest:passwordDigest,account:{id:crypto.randomUUID(),email,displayName}};
+  const result = await db.prepare(`INSERT INTO itineraries (id,payload)
+    SELECT ?,? FROM itineraries WHERE id = ? AND json_extract(payload,'$.digest') = ?
+    AND json_extract(payload,'$.expires') > ? ON CONFLICT(id) DO NOTHING`)
+    .bind(await accountKey(email),JSON.stringify(record),pending.id,digest,Date.now()).run();
+  if (!result.meta.changes) return json({error:'Verification link expired or invalid'}, 410);
+  await db.prepare("DELETE FROM itineraries WHERE id = ? AND json_extract(payload,'$.digest') = ?").bind(pending.id,digest).run();
+  return json({account:record.account}, 201);
+}
+
+async function changeAccountPassword(request, db, url, account, {currentPassword,password}) {
+  if (!account) return json({error:'Sign-in required'}, 403);
+  if (!validAccountPassword(currentPassword) || !validAccountPassword(password)) {
+    return json({error:'Invalid credentials'}, 400);
+  }
+  const id = await accountKey(account.email);
+  if (!await belowAccountLimit(db,'password-change:' + id,5)) return json({error:'Too many attempts'}, 429);
+  const row = await db.prepare('SELECT payload FROM itineraries WHERE id = ?').bind(id).first();
+  const record = row && JSON.parse(row.payload);
+  if (!record || await accountPasswordDigest(currentPassword,record.salt) !== record.digest) {
+    return json({error:'Invalid current password'}, 401);
+  }
+  const salt = crypto.randomUUID();
+  const next = {account,salt,digest:await accountPasswordDigest(password,salt),passwordVersion:crypto.randomUUID()};
+  const updated = await db.prepare("UPDATE itineraries SET payload = ? WHERE id = ? AND json_extract(payload,'$.digest') = ?")
+    .bind(JSON.stringify(next),id,record.digest).run();
+  if (!updated.meta.changes) return json({error:'Invalid current password'}, 401);
+  const response = json({account:null});
+  response.headers.set('Set-Cookie',accountCookie(url,'',0));
+  return response;
+}
+
 async function accountRequest(request, env, url, origin, account) {
   const db = env.DB;
   if (request.method === 'GET') return json({account});
@@ -128,29 +216,35 @@ async function accountRequest(request, env, url, origin, account) {
     response.headers.set('Set-Cookie', accountCookie(url, '', 0));
     return response;
   }
-  if (data?.action === 'reset') return requestAccountReset(env, url, data.email);
+  if (data?.action === 'reset') return requestAccountReset(request, env, url, data.email);
   if (data?.action === 'new-password') return finishAccountReset(request, db, url, data);
+  if (data?.action === 'change-password') return changeAccountPassword(request,db,url,account,data);
+  if (data?.action === 'verify') {
+    if (!await belowSourceLimit(request,db,'verification',30)) return json({error:'Too many attempts'},429);
+    return verifyRegistration(request,db,data);
+  }
   const {action, email, password, displayName} = data ?? {};
   if (!['login','register'].includes(action) || !validEmail(email) || !validAccountPassword(password)) {
     return json({error:'Invalid credentials'}, 400);
   }
-  if (action === 'register' && (typeof displayName !== 'string' || !displayName.trim() || displayName.length > 50)) {
-    return json({error:'Invalid display name'}, 400);
-  }
   const normalized = email.toLowerCase();
-  if (!await belowAccountLimit(db, 'account-rate', 60)) return json({error:'Too many attempts'}, 429);
+  if (!await belowSourceLimit(request,db,action,action === 'register' ? 10 : 60)) {
+    return json({error:'Too many attempts'},429);
+  }
   const id = await accountKey(normalized);
+  if (action === 'register') {
+    if (typeof displayName !== 'string' || !displayName.trim() || displayName.length > 50) {
+      return json({error:'Invalid display name'},400);
+    }
+    if (!await belowAccountLimit(db,'registration-account:' + id,5)) return json({error:'Too many attempts'},429);
+    return requestRegistration(env,url,normalized,password,displayName.trim());
+  }
+  if (!await belowAccountLimit(db,'login-account:' + id,10)) return json({error:'Too many attempts'},429);
   const row = await db.prepare('SELECT payload FROM itineraries WHERE id = ?').bind(id).first();
-  let record = row && JSON.parse(row.payload);
+  const record = row && JSON.parse(row.payload);
   const salt = record?.salt ?? crypto.randomUUID();
   const digest = await accountPasswordDigest(password, salt);
-  if (action === 'register') {
-    if (record) return json({error:'Email already registered'}, 409);
-    record = {salt,digest,account:{id:crypto.randomUUID(), email:normalized, displayName:displayName.trim()}};
-    const result = await db.prepare('INSERT INTO itineraries (id,payload) VALUES (?,?) ON CONFLICT(id) DO NOTHING')
-      .bind(id,JSON.stringify(record)).run();
-    if (!result.meta.changes) return json({error:'Email already registered'}, 409);
-  } else if (!record || record.digest !== digest) {
+  if (!record || record.digest !== digest) {
     return json({error:'Invalid credentials'}, 401);
   }
   const token = crypto.randomUUID() + crypto.randomUUID();
@@ -160,7 +254,7 @@ async function accountRequest(request, env, url, origin, account) {
     .bind(Date.now()).run();
   await db.prepare('INSERT INTO itineraries (id,payload) VALUES (?,?)').bind('session:' + await keyDigest(token),
     JSON.stringify({account:record.account,passwordVersion:record.passwordVersion,expires:Date.now() + sessionSeconds * 1000})).run();
-  const response = json({account:record.account}, action === 'register' ? 201 : 200);
+  const response = json({account:record.account});
   response.headers.set('Set-Cookie', accountCookie(url, token, sessionSeconds));
   return response;
 }

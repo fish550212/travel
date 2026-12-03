@@ -19,7 +19,11 @@ let signedIn;
 let sharingTrip;
 const accountLink = new URLSearchParams(window.location.hash.slice(1));
 let loginReturn = accountLink.get('login');
-let resetToken = accountLink.get('reset');
+const accountLinkState = accountLink.has('reset') || accountLink.has('verify')
+    ? {reset:accountLink.get('reset'),verify:accountLink.get('verify')}
+    : history.state?.accountLink;
+let resetToken = accountLinkState?.reset;
+let verificationToken = accountLinkState?.verify;
 if (loginReturn && !/^\/code_artifact\.html(?:\?trip=trip-[a-f0-9-]{36})?(?:#share=[a-f0-9-]{72})?$/.test(loginReturn)) {
     loginReturn = null;
 }
@@ -37,6 +41,7 @@ let resetCooldownUntil = Number(sessionStorage.getItem(resetCooldownKey)) || 0;
 let resetCooldownTimer;
 const accountEmail = accountForm.elements.namedItem('email');
 const accountPassword = accountForm.elements.namedItem('password');
+const currentPassword = accountForm.elements.namedItem('currentPassword');
 const confirmPassword = accountForm.elements.namedItem('confirmPassword');
 const accountName = accountForm.elements.namedItem('displayName');
 const shareDialog = document.getElementById('share-dialog');
@@ -90,9 +95,13 @@ function showAccountMode(mode) {
     const login = mode === 'login';
     const reset = mode === 'reset';
     const register = mode === 'register';
-    const newPassword = mode === 'new-password';
-    document.getElementById('account-email-field').hidden = newPassword;
-    accountEmail.disabled = newPassword;
+    const registrationSent = mode === 'registration-sent';
+    const verify = mode === 'verify';
+    const changePassword = mode === 'change-password';
+    const newPassword = mode === 'new-password' || changePassword;
+    const hideEmail = newPassword || verify || registrationSent;
+    document.getElementById('account-email-field').hidden = hideEmail;
+    accountEmail.disabled = hideEmail;
     document.getElementById('account-confirm-field').hidden = !newPassword;
     confirmPassword.disabled = !newPassword;
     confirmPassword.value = '';
@@ -100,33 +109,44 @@ function showAccountMode(mode) {
     document.getElementById('account-password-label').textContent = register ? '註冊密碼' : newPassword ? '新密碼' : '密碼';
     document.getElementById('account-name-field').hidden = !register;
     accountName.disabled = !register;
-    const title = {login:'登入',register:'註冊帳號',reset:'忘記密碼','new-password':'設定新密碼'}[mode];
+    document.getElementById('account-current-password-field').hidden = !changePassword;
+    currentPassword.disabled = !changePassword;
+    currentPassword.value = '';
+    const title = {login:'登入',register:'註冊帳號',reset:'忘記密碼','new-password':'設定新密碼',
+        verify:'完成註冊','registration-sent':'註冊帳號','change-password':'修改密碼'}[mode];
     document.getElementById('account-title').textContent = title;
-    document.getElementById('account-password-field').hidden = reset;
+    document.getElementById('account-password-field').hidden = reset || registrationSent;
     document.getElementById('account-links').hidden = !login;
-    document.getElementById('account-back').hidden = login;
-    document.getElementById('account-cancel').hidden = !login;
-    accountPassword.disabled = reset;
+    document.getElementById('account-back').hidden = login || changePassword;
+    document.getElementById('account-cancel').hidden = !login && !changePassword;
+    accountPassword.disabled = reset || registrationSent;
     accountPassword.value = '';
-    accountPassword.autocomplete = login ? 'current-password' : 'new-password';
+    accountPassword.autocomplete = login || verify ? 'current-password' : 'new-password';
     accountStatus.textContent = '';
     accountSubmit.value = mode;
     accountSubmit.textContent = reset ? '寄送重設信' : newPassword ? '儲存新密碼' : title;
-    accountSubmit.disabled = false;
+    accountSubmit.hidden = registrationSent;
+    accountSubmit.disabled = registrationSent;
     updateResetButton();
+}
+
+function clearAccountLink() {
+    resetToken = verificationToken = null;
+    const {accountLink: savedLink, ...state} = history.state ?? {};
+    if (savedLink) history.replaceState(state, '', location.href);
 }
 
 for (const button of accountForm.querySelectorAll('[data-account-mode]')) {
     button.addEventListener('click', () => {
-        if (button.dataset.accountMode === 'login') resetToken = null;
+        if (button.dataset.accountMode === 'login') clearAccountLink();
         showAccountMode(button.dataset.accountMode);
         accountEmail.focus();
     });
 }
 
-function openAccount() {
+function openAccount(mode = verificationToken ? 'verify' : resetToken ? 'new-password' : 'login') {
     accountForm.reset();
-    showAccountMode(resetToken ? 'new-password' : 'login');
+    showAccountMode(mode);
     if (!accountDialog.open) accountDialog.showModal();
 }
 
@@ -137,12 +157,23 @@ async function changeAccount(action, fields = {}) {
     });
     if (!response.ok) {
         if (action === 'reset' && response.status === 404) throw new Error('查無此帳號，請確認輸入的信箱。');
+        if (action === 'register' && response.status === 503) throw new Error('目前無法寄送驗證信，請稍後再試。');
+        if (action === 'register' && response.status === 409) {
+            const result = await response.json().catch(() => null);
+            throw new Error(result?.error === 'Verification already requested'
+                ? '此信箱已申請註冊，請查收驗證信，或稍後再試。'
+                : '此信箱已註冊，請返回登入或使用忘記密碼。');
+        }
+        if (action === 'verify' && response.status === 410) throw new Error('驗證連結無效或已過期，請重新註冊。');
+        if (action === 'verify' && response.status === 401) throw new Error('請輸入註冊時設定的密碼。');
+        if (action === 'change-password' && response.status === 401) throw new Error('目前密碼不正確。');
+        if (action === 'change-password' && response.status === 403) throw new Error('登入已失效，請重新登入。');
         const errors = {400:'請檢查信箱、密碼和使用者名稱。',401:'信箱或密碼錯誤。',409:'此信箱已註冊。',429:'嘗試次數過多，請稍後再試。'};
         const resetErrors = {400:'請檢查信箱或密碼格式。',410:'重設連結無效或已過期，請重新申請。',503:'目前無法寄送重設信，請稍後再試。'};
         const message = (action === 'reset' || action === 'new-password') && resetErrors[response.status];
         throw new Error(message || errors[response.status] || '目前無法完成帳號操作。');
     }
-    if (action === 'reset' || action === 'new-password') return;
+    if (['reset','new-password','register','verify','change-password'].includes(action)) return;
     if (action !== 'logout' && loginReturn) {
         window.location.replace(loginReturn);
         return;
@@ -207,8 +238,15 @@ document.getElementById('account-logout').addEventListener('click', async () => 
     }
 });
 
+document.getElementById('open-change-password').addEventListener('click', () => {
+    accountInfo.close();
+    openAccount('change-password');
+    currentPassword.focus();
+});
+
 accountEmail.addEventListener('input', () => {
-    if (accountSubmit.value === 'reset' && Date.now() >= resetCooldownUntil) {
+    if (accountSubmit.value === 'register' ||
+        (accountSubmit.value === 'reset' && Date.now() >= resetCooldownUntil)) {
         accountStatus.textContent = '';
     }
 });
@@ -219,14 +257,15 @@ accountForm.addEventListener('submit', async event => {
     const action = accountSubmit.value;
     const {confirmPassword:confirmation, ...fields} = Object.fromEntries(new FormData(accountForm));
     accountStatus.textContent = '';
-    if (action === 'new-password') {
+    if (['new-password','change-password'].includes(action)) {
         if (fields.password !== confirmation) {
             accountStatus.textContent = '兩次輸入的密碼不一致。';
             confirmPassword.focus();
             return;
         }
-        fields.token = resetToken;
+        if (action === 'new-password') fields.token = resetToken;
     }
+    if (action === 'verify') fields.token = verificationToken;
     for (const button of accountForm.querySelectorAll('button')) button.disabled = true;
     try {
         await changeAccount(action, fields);
@@ -236,23 +275,31 @@ accountForm.addEventListener('submit', async event => {
             accountStatus.textContent = '已寄送密碼重設信';
             return;
         }
-        if (action === 'new-password') {
-            resetToken = null;
+        if (action === 'register') {
+            accountForm.reset();
+            showAccountMode('registration-sent');
+            accountStatus.textContent = '已寄送帳號驗證信，請開啟信中的連結完成註冊。';
+            return;
+        }
+        if (['new-password','verify','change-password'].includes(action)) {
+            clearAccountLink();
             await loadTrips();
             showAccountMode('login');
-            accountStatus.textContent = '密碼已更新，請用新密碼登入。';
+            accountStatus.textContent = action === 'verify' ? '信箱已驗證，請登入。' : '密碼已更新，請用新密碼登入。';
             accountEmail.focus();
             return;
         }
         accountDialog.close();
         accountForm.reset();
     } catch (error) {
-        if (action !== 'reset' || accountEmail.value === fields.email) {
+        if (!['reset','register'].includes(action) || accountEmail.value === fields.email) {
             accountStatus.textContent = error.message;
         }
     } finally {
         for (const button of accountForm.querySelectorAll('button')) button.disabled = false;
+        accountSubmit.disabled = accountSubmit.hidden;
         updateResetButton();
+        if (accountSubmit.value === 'registration-sent') document.getElementById('account-back').focus();
     }
 });
 
@@ -526,6 +573,7 @@ create.addEventListener('click', async () => {
     }
     if (!signedIn) {
         openAccount();
+        if (verificationToken) accountStatus.textContent = '請輸入註冊時設定的密碼以完成驗證。';
         return;
     }
     create.disabled = true;
@@ -554,8 +602,8 @@ window.addEventListener('pageshow', event => {
 });
 void loadTrips().then(() => {
     if (!cloudHosted) return;
-    if (resetToken) {
-        history.replaceState(null, '', location.pathname + location.search);
+    if (resetToken || verificationToken) {
+        history.replaceState({...history.state,accountLink:accountLinkState}, '', location.pathname + location.search);
         openAccount();
         accountPassword.focus();
         return;

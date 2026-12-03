@@ -21,12 +21,29 @@ function send(path, {method = 'GET', cookie, from = origin, body, headers = {}} 
     body:body && JSON.stringify(body)
   }), env);
 }
-const register = await send('/api/account', {method:'POST',body:{
-  action:'register',email:'creator@example.test',password:'test12',displayName:'Test Traveler'
-}});
-assert.equal(register.status,201);
-const cookie = register.headers.get('Set-Cookie').split(';')[0];
-const {account} = await register.json();
+const email = 'creator@example.test';
+const password = 'test12';
+env.YILAN_RESEND_API_KEY = 'test-key';
+env.YILAN_RESET_FROM = 'reset@example.test';
+const nativeFetch = globalThis.fetch;
+let verificationLink;
+globalThis.fetch = async (url, request) => {
+  assert.equal(url,'https://api.resend.com/emails');
+  verificationLink = new URL(JSON.parse(request.body).text.split('\n').at(-1));
+  return Response.json({id:'verification-message'});
+};
+try {
+  assert.equal((await send('/api/account',{method:'POST',body:{action:'register',email,password,displayName:'Test Traveler'}})).status,202);
+} finally {
+  globalThis.fetch = nativeFetch;
+}
+const token = new URLSearchParams(verificationLink.hash.slice(1)).get('verify');
+const verified = await send('/api/account',{method:'POST',body:{action:'verify',token,password}});
+assert.equal(verified.status,201);
+const login = await send('/api/account',{method:'POST',body:{action:'login',email,password}});
+assert.equal(login.status,200);
+const cookie = login.headers.get('Set-Cookie').split(';')[0];
+const {account} = await login.json();
 const oldTrip = '/api/itinerary';
 const listUrl = '/api/trips';
 const tripData = {day1:{ids:['spot-1'],notes:{'spot-1':'11:30 "test" <text>'}},day2:{ids:[],notes:{}},day3:{ids:[],notes:{}}};

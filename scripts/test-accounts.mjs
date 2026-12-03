@@ -22,13 +22,41 @@ function send(path, {method = 'GET', cookie, token, body, from = origin} = {}) {
     env, {includeExample:false});
 }
 const password = 'test12';
+const nativeFetch = globalThis.fetch;
+let registrationLink;
+env.YILAN_RESEND_API_KEY = 'test-key';
+env.YILAN_RESET_FROM = 'reset@example.test';
+globalThis.fetch = async (url, request) => {
+  assert.equal(url,'https://api.resend.com/emails');
+  registrationLink = new URL(JSON.parse(request.body).text.split('\n').at(-1));
+  return Response.json({id:'verification-message'});
+};
 const shortPassword = await send('/api/account', {method:'POST',body:{
-  action:'register',email:'short@example.test',password:'test1',displayName:'Test Traveler'
+  action:'login',email:'short@example.test',password:'test1'
 }});
 assert.equal(shortPassword.status,400);
 async function signIn(action, email) {
-  const response = await send('/api/account', {method:'POST',body:{action,email,password,...(action === 'register' ? {displayName:'  Test Traveler  '} : {})}});
-  assert.equal(response.status, action === 'register' ? 201 : 200);
+  if (action === 'register') {
+    const registration = {action,email,password,displayName:'  Test Traveler  '};
+    assert.equal((await send('/api/account',{method:'POST',body:registration})).status,202);
+    const firstLink = registrationLink;
+    const pending = await send('/api/account',{method:'POST',body:registration});
+    assert.equal(pending.status,409);
+    assert.equal((await pending.json()).error,'Verification already requested');
+    assert.equal(registrationLink,firstLink);
+    assert.equal((await send('/api/account',{method:'POST',body:{action:'login',email,password}})).status,401);
+    const token = new URLSearchParams(registrationLink.hash.slice(1)).get('verify');
+    const body = {action:'verify',token,password};
+    assert.equal((await send('/api/account',{method:'POST',body:{...body,password:'wrong12'}})).status,401);
+    assert.equal((await send('/api/account',{method:'POST',body})).status,201);
+    assert.equal((await send('/api/account',{method:'POST',body})).status,410);
+    const duplicate = await send('/api/account',{method:'POST',body:{...registration,email:email.toUpperCase()}});
+    assert.equal(duplicate.status,409);
+    assert.equal((await duplicate.json()).error,'Email already registered');
+    assert.equal(registrationLink,firstLink);
+  }
+  const response = await send('/api/account', {method:'POST',body:{action:'login',email,password}});
+  assert.equal(response.status,200);
   assert.equal((await response.json()).account.displayName,'Test Traveler');
   const cookie = response.headers.get('Set-Cookie');
   assert.match(cookie, /HttpOnly; SameSite=Lax; Max-Age=604800; Secure/);
@@ -155,16 +183,17 @@ assert.equal((await send('/api/itinerary',{cookie:owner})).status,200);
 const resetPath = '/api/account';
 const requestReset = email => send(resetPath,{method:'POST',body:{action:'reset',email}});
 const setPassword = (token,password) => send(resetPath,{method:'POST',body:{action:'new-password',token,password}});
+delete env.YILAN_RESEND_API_KEY;
 assert.equal((await requestReset('owner@example.test')).status,503);
 env.YILAN_RESEND_API_KEY = 'test-key';
 env.YILAN_RESET_FROM = 'reset@example.test';
 const messages = [];
-const nativeFetch = globalThis.fetch;
+let rejectMail = false;
 globalThis.fetch = async (url, request) => {
   assert.equal(url,'https://api.resend.com/emails');
   assert.equal(request.headers.Authorization,'Bearer test-key');
   messages.push(JSON.parse(request.body));
-  return Response.json({id:'test-message'});
+  return rejectMail ? Response.json({}, {status:503}) : Response.json({id:'test-message'});
 };
 try {
   const unknown = await requestReset('unknown@example.test');
@@ -180,7 +209,7 @@ try {
   assert.equal(link.origin,origin);
   const token = new URLSearchParams(link.hash.slice(1)).get('reset');
   assert.match(token,/^[0-9a-f-]{72}$/);
-  assert.equal((await requestReset('owner@example.test')).status,202);
+  assert.equal((await requestReset('owner@example.test')).status,429);
   assert.equal(messages.length,1);
   assert.equal((await setPassword(token,'short')).status,400);
   assert.equal((await setPassword(crypto.randomUUID() + crypto.randomUUID(),'new123')).status,410);
@@ -197,6 +226,32 @@ try {
   db.prepare("UPDATE itineraries SET payload = json_set(payload, '$.reset.expires', 0) WHERE json_extract(payload, '$.account.email') = ?")
     .run('other@example.test');
   assert.equal((await setPassword(expiredToken,'new123')).status,410);
+  rejectMail = true;
+  assert.equal((await requestReset('other@example.test')).status,503);
+  rejectMail = false;
+  assert.equal((await requestReset('other@example.test')).status,202);
+  assert.equal((await requestReset('other@example.test')).status,429);
+  const freshCookie = fresh.headers.get('Set-Cookie').split(';')[0];
+  const change = currentPassword => send(resetPath,{method:'POST',cookie:freshCookie,body:{
+    action:'change-password',currentPassword,password:'new456'
+  }});
+  assert.equal((await change('wrong12')).status,401);
+  assert.equal((await change('new123')).status,200);
+  assert.equal((await (await send(resetPath,{cookie:freshCookie})).json()).account,null);
+  assert.equal((await send(resetPath,{method:'POST',body:{action:'login',email:'owner@example.test',password:'new456'}})).status,200);
+  const realNow = Date.now;
+  const fixedNow = realNow();
+  Date.now = () => fixedNow;
+  try {
+    const attempt = (email,password) => send(resetPath,{method:'POST',body:{action:'login',email,password}});
+    for (let retry = 0; retry < 10; retry++) {
+      assert.equal((await attempt('limited@example.test','wrong12')).status,401);
+    }
+    assert.equal((await attempt('LIMITED@example.test','wrong12')).status,429);
+    assert.equal((await attempt('owner@example.test','new456')).status,200);
+  } finally {
+    Date.now = realNow;
+  }
 } finally {
   globalThis.fetch = nativeFetch;
 }

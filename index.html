@@ -77,6 +77,9 @@
             <div class="dialog-body account-fields">
                 <p id="account-status" class="dialog-status" role="status"></p>
                 <label id="account-email-field"><span id="account-email-label">帳號</span><input placeholder="輸入信箱" name="email" type="email" autocomplete="username" maxlength="254" required></label>
+                <label id="account-current-password-field" hidden>目前密碼
+                    <input name="currentPassword" type="password" autocomplete="current-password" minlength="6" maxlength="128" required disabled>
+                </label>
                 <label id="account-password-field"><span id="account-password-label">密碼</span><input placeholder="輸入密碼" name="password" type="password" autocomplete="current-password" minlength="6" maxlength="128" required></label>
                 <label id="account-name-field" hidden>使用者名稱
                     <input name="displayName" type="text" placeholder="輸入使用者名稱" autocomplete="nickname" maxlength="50" required disabled>
@@ -105,6 +108,7 @@
             </dl>
             <div class="dialog-actions">
                 <button class="ui-control ui-large ui-action-edit dialog-button" type="button" data-close>關閉</button>
+                <button id="open-change-password" class="ui-control ui-large dialog-button dialog-button-primary" type="button">修改密碼</button>
             </div>
         </div>
     </dialog>
