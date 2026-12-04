@@ -300,7 +300,7 @@ async function manageAccounts(request, db, url, origin, account) {
   if (text.length > 2000) return json({error:'Too large'}, 413);
   let data;
   try { data = JSON.parse(text); } catch { return json({error:'Invalid JSON'}, 400); }
-  const {id,email,displayName,password} = data ?? {};
+  const {action,id,email,displayName,password} = data ?? {};
   if (!validEmail(email)) return json({error:'Invalid account details'}, 400);
   if (request.method === 'DELETE') {
     if (typeof id !== 'string' || !id || id.length > 128) return json({error:'Invalid account details'}, 400);
@@ -313,8 +313,19 @@ async function manageAccounts(request, db, url, origin, account) {
     return response;
   }
   if (!validDisplayName(displayName) ||
-      (password !== undefined && !validAccountPassword(password))) {
+      ((action === 'create' || password !== undefined) && !validAccountPassword(password))) {
     return json({error:'Invalid account details'}, 400);
+  }
+  if (action === 'create') {
+    const salt = crypto.randomUUID();
+    const record = {
+      account:{id:crypto.randomUUID(),email:email.toLowerCase(),displayName:displayName.trim()},
+      salt,digest:await accountPasswordDigest(password,salt)
+    };
+    const inserted = await db.prepare('INSERT INTO itineraries (id,payload) VALUES (?,?) ON CONFLICT(id) DO NOTHING')
+      .bind(await accountKey(email),JSON.stringify(record)).run();
+    if (!inserted.meta.changes) return json({error:'Email already registered'}, 409);
+    return json({account:record.account}, 201);
   }
   const patch = {account:{displayName:displayName.trim()}};
   if (password !== undefined) {
@@ -334,6 +345,39 @@ async function manageAccounts(request, db, url, origin, account) {
 
 function tripVisibility(value) {
   return value === 'public' || value === 'owner' ? value : 'private';
+}
+
+async function changeTripEditor(request, db, trip, owner, mode) {
+  const text = await request.text();
+  if (text.length > 1000) return json({error:'Too large'}, 413);
+  let details;
+  try { details = JSON.parse(text); } catch { return json({error:'Invalid JSON'}, 400); }
+  const eligible = `id = ? AND json_extract(payload, '$.accountId') = ?
+    AND json_extract(payload, '$.deleted') IS NULL AND json_extract(payload, '$.share.digest') IS NOT NULL
+    AND coalesce(json_extract(payload, '$.visibility'), 'private') <> 'owner'`;
+
+  let result;
+  if (mode === 'invite') {
+    if (!validEmail(details?.email)) return json({error:'Invalid email'}, 400);
+    const email = details.email.toLowerCase();
+    const recipientKey = await accountKey(email);
+    const recipient = await db.prepare("SELECT json_extract(payload, '$.account.id') AS id FROM itineraries WHERE id = ?")
+      .bind(recipientKey).first();
+    if (!recipient) return json({error:'Account not found'}, 404);
+    if (recipient.id === owner.id) return json({error:'Already owns trip'}, 409);
+    result = await db.prepare(`UPDATE itineraries
+      SET payload = json_set(payload, '$.editors', json_set(coalesce(json_extract(payload, '$.editors'), '{}'), ?, ?))
+      WHERE ${eligible} AND EXISTS (SELECT 1 FROM itineraries AS recipient
+        WHERE recipient.id = ? AND json_extract(recipient.payload, '$.account.id') = ?)`)
+      .bind('$."' + recipient.id + '"',email,trip,owner.id,recipientKey,recipient.id).run();
+  } else {
+    if (typeof details?.id !== 'string' || !/^[a-f0-9-]{36}$/.test(details.id)) {
+      return json({error:'Invalid editor'}, 400);
+    }
+    result = await db.prepare(`UPDATE itineraries SET payload = json_remove(payload, ?) WHERE ${eligible}`)
+      .bind('$.editors."' + details.id + '"',trip,owner.id).run();
+  }
+  return result.meta.changes ? json({ok:true}) : json({error:'Sharing unavailable'}, 409);
 }
 
 function isTripDate(value) {
@@ -365,29 +409,35 @@ async function handleTripRequest(request, env, url, origin, github, includeExamp
   if (url.pathname === '/api/admin/accounts') return manageAccounts(request, env.DB, url, origin, account);
   if (url.pathname === '/api/trips') {
     if (request.method === 'GET') {
-      const {results} = await env.DB.prepare(`WITH viewer(account_id) AS (VALUES (?))
+      const {results} = await env.DB.prepare(`WITH viewer(account_id) AS (VALUES (?)),
+        visible_trips AS (
         SELECT trip.id, json_extract(trip.payload, '$.title') AS title,
         json_extract(trip.payload, '$.accountId') AS accountId,
         json_extract(trip.payload, '$.visibility') AS visibility,
         json_extract(trip.payload, '$.share.digest') IS NOT NULL AS hasShare,
+        (json_extract(trip.payload, '$.share.digest') IS NOT NULL
+          AND coalesce(json_extract(trip.payload, '$.visibility'), 'private') <> 'owner'
+          AND EXISTS (SELECT 1 FROM json_each(trip.payload, '$.editors') WHERE key = viewer.account_id)) AS isEditor,
+        (coalesce(json_extract(trip.payload, '$.visibility'), 'private') <> 'owner'
+          AND json_extract(grant_record.payload, '$.digest') = json_extract(trip.payload, '$.share.digest')) AS hasViewGrant,
         json_extract(trip.payload, '$.deleted') AS deleted,
         coalesce(json_extract(trip.payload, '$.dateRange.departureDate'), json_extract(trip.payload, '$.dates.day1')) AS departureDate,
-        coalesce(json_extract(trip.payload, '$.dateRange.returnDate'), json_extract(trip.payload, '$.dates.day3')) AS returnDate
+        coalesce(json_extract(trip.payload, '$.dateRange.returnDate'), json_extract(trip.payload, '$.dates.day3')) AS returnDate,
+        viewer.account_id AS viewerId, trip.rowid AS tripOrder
         FROM itineraries AS trip CROSS JOIN viewer
         LEFT JOIN itineraries AS grant_record ON grant_record.id = 'grant:' || viewer.account_id || ':' || trip.id
-        WHERE (trip.id = 'owner-itinerary' OR trip.id LIKE 'trip-%')
-          AND (json_extract(trip.payload, '$.visibility') = 'public'
-            OR (viewer.account_id IS NULL AND json_extract(trip.payload, '$.accountId') IS NULL)
-            OR json_extract(trip.payload, '$.accountId') = viewer.account_id
-            OR (coalesce(json_extract(trip.payload, '$.visibility'), 'private') <> 'owner'
-              AND json_extract(grant_record.payload, '$.digest') = json_extract(trip.payload, '$.share.digest')))
-        ORDER BY trip.rowid DESC`).bind(account?.id ?? null).all();
+        WHERE trip.id = 'owner-itinerary' OR trip.id LIKE 'trip-%'
+        )
+        SELECT * FROM visible_trips WHERE visibility = 'public' OR (viewerId IS NULL AND accountId IS NULL)
+          OR accountId = viewerId OR isEditor OR hasViewGrant
+        ORDER BY tripOrder DESC`).bind(account?.id ?? null).all();
       const tripAccess = row => {
         if (!row?.accountId) return {};
         const canManage = row.accountId === account?.id;
         return {
           visibility:tripVisibility(row.visibility),
           canManage,
+          ...(!canManage && (row.isEditor || row.hasViewGrant) ? {shared:true,canEdit:!!row.isEditor} : {}),
           ...(canManage ? {hasShare:row.visibility !== 'owner' && !!row.hasShare} : {})
         };
       };
@@ -421,7 +471,7 @@ async function handleTripRequest(request, env, url, origin, github, includeExamp
       const original = sourceId === 'owner-itinerary';
       const data = source ? JSON.parse(source.payload) : null;
       if (!data || data.deleted || data.accountId !== account.id) return json({error:'Trip not found'}, 404);
-      const {editLock, share, ...copy} = data;
+      const {editLock, share, editors, ...copy} = data;
       const title = (copy.title || (original ? '宜蘭旅行' : '新旅程')).slice(0, 95).replace(/[\uD800-\uDBFF]$/, '');
       const trip = {day1:empty, day2:empty, day3:empty, ...copy, title:title + '（副本）', visibility:'private'};
       if (original) {
@@ -446,39 +496,67 @@ async function handleTripRequest(request, env, url, origin, github, includeExamp
   if (user !== 'owner-itinerary' && !/^trip-[0-9a-f-]{36}$/.test(user)) return json({error:'Invalid trip'}, 400);
   const row = await env.DB.prepare('SELECT payload, revision FROM itineraries WHERE id = ?').bind(user).first();
   const stored = row ? JSON.parse(row.payload) : null;
-  const {editLock, accountId, share, visibility, ...visibleTrip} = stored ?? {};
+  const {editLock, accountId, share, editors, visibility, ...visibleTrip} = stored ?? {};
   const ownsTrip = !!accountId && accountId === account?.id;
+  const isEditor = !!(account && accountId && share?.digest && visibility !== 'owner' &&
+    Object.hasOwn(editors ?? {}, account.id));
   if (url.pathname === '/api/trip-share') {
-    if (request.method !== 'POST') return json({error:'Method not allowed'}, 405);
-    if (origin !== url.origin || !ownsTrip || stored.deleted) return json({error:'Trip not found'}, 404);
     const mode = url.searchParams.get('mode');
+    if (request.method === 'GET' && mode === 'link' && (ownsTrip || isEditor) && !stored.deleted) {
+      const hasShare = !!share?.digest && visibility !== 'owner';
+      return json({hasShare,token:hasShare ? share.token ?? null : null});
+    }
+    if (!ownsTrip || stored.deleted) return json({error:'Trip not found'}, 404);
+    if (request.method === 'GET' && mode === 'editors') {
+      return json({editors:share?.digest && visibility !== 'owner'
+        ? Object.entries(editors ?? {}).map(([id,email]) => ({id,email})) : []});
+    }
+    if (request.method !== 'POST') return json({error:'Method not allowed'}, 405);
+    if (origin !== url.origin) return json({error:'Trip not found'}, 404);
     if (['private','public','owner'].includes(mode)) {
       const result = await env.DB.prepare(`UPDATE itineraries
-        SET payload = CASE WHEN ? = 'owner' THEN json_set(json_remove(payload, '$.share'), '$.visibility', 'owner')
+        SET payload = CASE WHEN ? = 'owner' THEN json_set(json_remove(payload, '$.share', '$.editors'), '$.visibility', 'owner')
           ELSE json_set(payload, '$.visibility', ?) END
         WHERE id = ? AND json_extract(payload, '$.accountId') = ? AND json_extract(payload, '$.deleted') IS NULL`)
         .bind(mode,mode,user,account.id).run();
       return result.meta.changes ? json({visibility:mode}) : json({error:'Trip not found'}, 404);
     }
+    if (['invite','remove-editor'].includes(mode)) {
+      if (!share?.digest || visibility === 'owner') return json({error:'Sharing unavailable'}, 409);
+      return changeTripEditor(request, env.DB, user, account, mode);
+    }
     if (!['view','revoke'].includes(mode)) return json({error:'Invalid sharing permission'}, 400);
     if (visibility === 'owner') return json({error:'Sharing unavailable for owner-only trips'}, 403);
-    const token = mode === 'revoke' ? null : crypto.randomUUID() + crypto.randomUUID();
-    const next = token ? {mode,digest:await keyDigest(token)} : null;
+    if (mode === 'revoke') {
+      const result = await env.DB.prepare(`UPDATE itineraries SET payload = json_remove(payload, '$.share', '$.editors')
+        WHERE id = ? AND json_extract(payload, '$.accountId') = ? AND json_extract(payload, '$.deleted') IS NULL
+          AND coalesce(json_extract(payload, '$.visibility'), 'private') <> 'owner'`).bind(user,account.id).run();
+      return result.meta.changes ? json({hasShare:false,token:null}) : json({error:'Conflict'}, 409);
+    }
+    if (share?.digest) return json({hasShare:true,token:share.token ?? null});
+    const token = crypto.randomUUID() + crypto.randomUUID();
+    const next = {mode,digest:await keyDigest(token),token};
     const result = await env.DB.prepare(`UPDATE itineraries SET payload = json_set(payload, '$.share', json(?))
       WHERE id = ? AND json_extract(payload, '$.accountId') = ? AND json_extract(payload, '$.deleted') IS NULL
-        AND coalesce(json_extract(payload, '$.visibility'), 'private') <> 'owner'`)
-      .bind(JSON.stringify(next),user,account.id).run();
-    return result.meta.changes ? json({token}) : json({error:'Conflict'}, 409);
+        AND coalesce(json_extract(payload, '$.visibility'), 'private') <> 'owner'
+        AND json_extract(payload, '$.share.digest') IS NULL`).bind(JSON.stringify(next),user,account.id).run();
+    if (result.meta.changes) return json({hasShare:true,token});
+    const existing = await env.DB.prepare(`SELECT json_extract(payload, '$.share.token') AS token FROM itineraries
+      WHERE id = ? AND json_extract(payload, '$.accountId') = ? AND json_extract(payload, '$.deleted') IS NULL
+        AND coalesce(json_extract(payload, '$.visibility'), 'private') <> 'owner'
+        AND json_extract(payload, '$.share.digest') IS NOT NULL`).bind(user,account.id).first();
+    return existing ? json({hasShare:true,token:existing.token}) : json({error:'Conflict'}, 409);
   }
   const token = request.headers.get('X-Trip-Share');
   const matchesLink = accountId && visibility !== 'owner' && share && /^[a-f0-9-]{72}$/.test(token ?? '') && share.digest === await keyDigest(token);
   if (token !== null && !matchesLink) return json({error:'Share link is invalid'}, 404);
+  const canEdit = (ownsTrip && !matchesLink) || isEditor;
   if (accountId) {
     if (visibility === 'owner' && !ownsTrip) return json({error:'Trip not found'}, 404);
     const grantId = !ownsTrip && account && share ? 'grant:' + account.id + ':' + user : null;
     const grant = grantId && await env.DB.prepare('SELECT payload FROM itineraries WHERE id = ?').bind(grantId).first();
     const hasGrant = !!grant && JSON.parse(grant.payload).digest === share.digest;
-    const shared = matchesLink || hasGrant;
+    const shared = matchesLink || hasGrant || isEditor;
     const isPublic = visibility === 'public';
     if (!isPublic && !account && !matchesLink) return json({error:'Sign-in required'}, 401);
     if (!isPublic && !ownsTrip && !shared) return json({error:'Trip not found'}, 404);
@@ -493,11 +571,17 @@ async function handleTripRequest(request, env, url, origin, github, includeExamp
   if (request.method === 'GET') {
     if (stored?.deleted) return json({error:'Trip removed'}, 410);
     if (!row && user !== 'owner-itinerary') return json({error:'Trip not found'}, 404);
-    return json({tripData:stored ? visibleTrip : null, revision:row?.revision || 0, canEdit:ownsTrip && !matchesLink,
+    if (matchesLink && !share.token) {
+      await env.DB.prepare(`UPDATE itineraries SET payload = json_set(payload, '$.share.token', ?)
+        WHERE id = ? AND json_extract(payload, '$.share.digest') = ?
+          AND json_extract(payload, '$.share.token') IS NULL AND json_extract(payload, '$.deleted') IS NULL
+          AND coalesce(json_extract(payload, '$.visibility'), 'private') <> 'owner'`).bind(token,user,share.digest).run();
+    }
+    return json({tripData:stored ? visibleTrip : null, revision:row?.revision || 0, canEdit,
       ...(accountId ? {managed:true, ownsTrip, visibility:tripVisibility(visibility)} : {})});
   }
   if (!['PUT','DELETE'].includes(request.method)) return json({error:'Method not allowed'}, 405);
-  if (!ownsTrip || matchesLink) return json({error:'Trip creator required'}, 403);
+  if (!canEdit || (request.method === 'DELETE' && (!ownsTrip || matchesLink))) return json({error:'Trip permission required'}, 403);
   if (origin !== url.origin) return json({error:'Invalid origin'}, 403);
   if (request.method === 'DELETE') {
     await env.DB.prepare(`UPDATE itineraries SET payload = json_set(payload, '$.deleted', 1), revision = revision + 1
@@ -588,9 +672,14 @@ async function handleTripRequest(request, env, url, origin, github, includeExamp
   }
   const payload = JSON.stringify(clean);
   const result = await env.DB.prepare(`UPDATE itineraries SET payload = json_set(?, '$.share', json_extract(payload, '$.share'),
+    '$.editors', json_extract(payload, '$.editors'),
     '$.visibility', coalesce(json_extract(payload, '$.visibility'), 'private')),
     revision = revision + 1 WHERE id = ? AND revision = ? AND json_extract(payload, '$.deleted') IS NULL
-      AND json_extract(payload, '$.accountId') = ?`).bind(payload,user,data.revision,account.id).run();
+      AND (json_extract(payload, '$.accountId') = ? OR
+        (coalesce(json_extract(payload, '$.visibility'), 'private') <> 'owner'
+          AND json_extract(payload, '$.share.digest') IS NOT NULL
+          AND EXISTS (SELECT 1 FROM json_each(itineraries.payload, '$.editors') WHERE key = ?)))`)
+    .bind(payload,user,data.revision,account.id,account.id).run();
   if (!result.meta.changes) return json({error:'Conflict'}, 409);
   return json({revision:data.revision + 1});
 }

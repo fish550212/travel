@@ -50,6 +50,30 @@
     line-height: 1.2;
 }
 
+:is(input, select, textarea).ui-field {
+    box-sizing: border-box;
+    min-inline-size: 0;
+    padding-inline: .75rem;
+    border: 1px solid #cbd5e1;
+    border-radius: var(--control-radius, var(--control-large-radius));
+    background: #fff;
+    color: #1e293b;
+    font-family: inherit;
+    font-size: 1rem;
+}
+:is(input, select, textarea).ui-field.ui-small { font-size: .875rem; }
+.ui-field:focus {
+    border-color: #0284c7;
+    box-shadow: 0 0 0 2px rgb(2 132 199 / 18%);
+}
+.ui-field::placeholder { color: #64748b; opacity: 1; }
+.ui-field:disabled { background: #f1f5f9; color: #64748b; }
+textarea.ui-field {
+    padding-block: .625rem;
+    line-height: 1.5;
+    resize: vertical;
+}
+
 .ui-control .fa-solid {
     font-size: inherit;
 }
@@ -60,6 +84,18 @@
 
 .ui-icon-16 .fa-solid {
     font-size: 16px;
+}
+
+.ui-icon-edit {
+    border: 0;
+    background: transparent;
+    color: #64748b;
+    cursor: pointer;
+}
+.ui-icon-edit:enabled:hover { color: #075985; }
+.ui-icon-edit:focus-visible {
+    outline: 2px solid #0369a1;
+    outline-offset: 2px;
 }
 
 .ui-control.ui-square {
@@ -231,7 +267,6 @@ html:not([data-trip-preloaded]) #trip-workspace[aria-busy="true"] > #trip-loadin
     background-color: #0369a1;
 }
 
-select.ui-control,
 .place-schedule-actions > button.ui-control {
     font-size: 14px;
 }
@@ -239,7 +274,6 @@ select.ui-control,
 @media (width >= 1024px) {
     dialog,
     dialog :is(h2, .text-xs, .text-sm, .text-base, .text-lg, .managed-accounts, .managed-accounts-pages):not(button, a.ui-control, i),
-    dialog :is(input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"]), select, textarea),
     dialog #managed-account-password-hint {
         font-size: 1rem;
     }
@@ -251,18 +285,12 @@ select.ui-control,
         --control-large-text: 1rem;
     }
 
-    input.ui-control {
-        font-size: max(16px, 1rem);
-    }
-    select.ui-control.ui-large { font-size: var(--control-text); }
-
     dialog {
         --control-small-text: var(--dialog-caption-text);
         font-size: 1rem;
     }
 
-    dialog :is(.text-sm, .text-base, .managed-accounts, .managed-accounts-pages, #managed-account-password-hint),
-    dialog :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+    dialog :is(.text-sm, .text-base, .managed-accounts, .managed-accounts-pages, #managed-account-password-hint) {
         font-size: 1rem;
     }
 

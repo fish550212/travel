@@ -1534,8 +1534,8 @@ function renderItinerary(animateEditMode = false) {
             ${canChange && !isEditing ? `<details class="stop-editor text-slate-700">
                 <summary class="ui-control ui-large ui-square ui-icon-16 absolute right-3 top-3 grid list-none cursor-pointer place-items-center border-0 bg-transparent text-slate-500 hover:text-slate-700" aria-label="編輯備註" title="編輯備註"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></summary>
                 <form class="mt-1.5 grid gap-2 text-xs">
-                    <textarea data-stop-note rows="3" maxlength="5000" aria-label="備註" placeholder="輸入備註" class="block w-full min-w-0 border border-slate-200 px-3 py-2">${escapeHtml(currentNote)}</textarea>
-                    ${destinationDays.length ? `<select data-stop-day aria-label="移到其他天" class="ui-control ui-large w-full border border-slate-200 px-3">
+                    <textarea data-stop-note rows="3" maxlength="5000" aria-label="備註" placeholder="輸入備註" class="ui-field block w-full min-w-0">${escapeHtml(currentNote)}</textarea>
+                    ${destinationDays.length ? `<select data-stop-day aria-label="移到其他天" class="ui-field ui-control ui-large w-full">
                         <option value="">移到其他天</option>${destinationDays.map(other => `<option value="${other}">${dayLabels[other]}</option>`).join('')}
                     </select>` : ''}
                     <p data-stop-note-warning role="alert" hidden class="text-sm text-amber-800">備註或日期有未儲存的變更，請先儲存或取消。</p>
@@ -1692,7 +1692,7 @@ function renderItems(dataToRender) {
                     <button type="button" onclick="addToSchedule('${item.id}', '${currentDay}')" ${inCurrentDay ? 'disabled' : ''} class="ui-control ui-small min-w-0 bg-sky-700 px-3 font-medium text-white hover:bg-sky-800 disabled:bg-slate-100 disabled:text-slate-600">
                         ${inCurrentDay ? '✓ 已加入 ' : '＋加入 '}${dayLabels[currentDay]}
                     </button>
-                    ${alternateDays.length ? `<select aria-label="加入其他日期" onchange="addToSchedule('${item.id}', this.value)" class="ui-control ui-small min-w-0 border border-slate-200 bg-white px-2 font-medium text-slate-700">
+                    ${alternateDays.length ? `<select aria-label="加入其他日期" onchange="addToSchedule('${item.id}', this.value)" class="ui-field ui-control ui-small min-w-0 font-medium">
                         <option value="">其他日期</option>
                         ${alternateDays.map(day => `<option value="${day}">加入 ${dayLabels[day]}</option>`).join('')}
                     </select>` : ''}

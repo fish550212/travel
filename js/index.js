@@ -1,10 +1,19 @@
 const list = document.getElementById('trips');
 const card = list.firstElementChild;
+const sharedTrips = document.getElementById('shared-trips');
+const exploreTrips = document.getElementById('explore-trips');
+const sharedTripsEmpty = document.getElementById('shared-trips-empty');
+const exploreTripsEmpty = document.getElementById('explore-trips-empty');
 const create = document.getElementById('create-trip');
 const status = document.getElementById('trip-list-status');
 const syncStatus = document.getElementById('trip-sync-status');
 const retrySync = document.getElementById('retry-trip-sync');
 const liveSite = document.getElementById('live-trip-site');
+const tripSettingsDialog = document.getElementById('trip-settings-dialog');
+const tripSettingsTitle = document.getElementById('trip-settings-title');
+const tripSettingsShare = document.getElementById('trip-settings-share');
+const tripSettingsCopy = document.getElementById('trip-settings-copy');
+const tripSettingsDelete = document.getElementById('trip-settings-delete');
 const removeDialog = document.getElementById('remove-trip-dialog');
 const removeDescription = document.getElementById('remove-trip-description');
 const cloudHosted = document.documentElement.dataset.cloud === 'true';
@@ -14,6 +23,7 @@ const sheetsApi = 'https://script.google.com/macros/s/AKfycbw0XuCer50X1oM-joR2A5
 let tripListRequest;
 let hasLoadedTrips = false;
 let pendingRemoval;
+let selectedTripSettings;
 let signedIn;
 let sharingTrip;
 const shareLinkStorageKey = 'yilan-share-links';
@@ -25,13 +35,29 @@ const visibilityStatus = document.getElementById('visibility-status');
 const shareLink = document.getElementById('share-link');
 const shareLinkLabel = document.getElementById('share-link-label');
 const shareVisibility = shareForm.elements.namedItem('visibility');
+const shareVisibilityField = document.getElementById('share-visibility-field');
 const revokeShare = shareForm.querySelector('[value="revoke"]');
 const generateShare = shareForm.querySelector('[value="generate"]');
 const shareLinkFields = document.getElementById('share-link-fields');
-const shareLinkNotice = document.getElementById('share-link-notice');
+const tripEditorFields = document.getElementById('trip-editor-fields');
+const tripEditorEmail = document.getElementById('trip-editor-email');
+const tripEditorStatus = document.getElementById('trip-editor-status');
+const tripEditorList = document.getElementById('trip-editor-list');
+
+function showTripListStatus(message, isError = false) {
+    status.textContent = message;
+    status.classList.toggle('is-error', isError);
+}
 
 function setShareBusy(busy) {
     for (const control of shareForm.querySelectorAll('button, select')) control.disabled = busy;
+    tripEditorEmail.disabled = busy;
+}
+
+function sharingEndpoint(mode) {
+    const params = new URLSearchParams({mode});
+    if (sharingTrip.id) params.set('trip', sharingTrip.id);
+    return 'api/trip-share?' + params;
 }
 
 function restoreShareLinks(account) {
@@ -55,14 +81,22 @@ function rememberShareLink(id, token) {
 }
 
 function showShareState() {
+    const canManage = sharingTrip.canManage;
     const ownerOnly = sharingTrip.visibility === 'owner';
     const hasShare = !ownerOnly && sharingTrip.hasShare;
-    if (!hasShare) rememberShareLink(sharingTrip.id, null);
-    const token = hasShare && savedShareLinks.get(sharingTrip.id);
+    const token = hasShare && sharingTrip.token;
     shareLink.value = token ? new URL(tripUrl(sharingTrip.id) + '#share=' + token, location.href).href : '';
     shareLinkLabel.hidden = !token;
-    shareLinkFields.hidden = generateShare.hidden = ownerOnly;
-    revokeShare.hidden = shareLinkNotice.hidden = !hasShare;
+    shareVisibilityField.hidden = !canManage;
+    shareLinkFields.hidden = ownerOnly;
+    generateShare.hidden = ownerOnly || (!canManage && !hasShare);
+    generateShare.textContent = hasShare ? '分享網址' : '建立分享網址';
+    revokeShare.hidden = !canManage || !hasShare;
+    tripEditorFields.hidden = !canManage || !hasShare;
+    if (tripEditorFields.hidden) {
+        tripEditorList.replaceChildren();
+        tripEditorStatus.textContent = '';
+    }
     if (ownerOnly) shareStatus.textContent = '';
 }
 shareDialog.addEventListener('cancel', event => {
@@ -71,30 +105,124 @@ shareDialog.addEventListener('cancel', event => {
 
 shareDialog.querySelector('[data-close]').addEventListener('click', () => shareDialog.close());
 
+async function loadShareLink() {
+    const endpoint = sharingEndpoint('link');
+    const response = await fetchTripApi(endpoint, {cache:'no-store'});
+    if (!response.ok) throw new Error();
+    let link = await response.json();
+    const savedToken = savedShareLinks.get(sharingTrip.id);
+    if (link.hasShare && !link.token && savedToken && sharingTrip.canManage) {
+        const path = 'api/itinerary' + (sharingTrip.id ? '?trip=' + encodeURIComponent(sharingTrip.id) : '');
+        const recovered = await fetchTripApi(path, {headers:{'X-Trip-Share':savedToken},cache:'no-store'});
+        if (recovered.ok) {
+            const refreshed = await fetchTripApi(endpoint, {cache:'no-store'});
+            if (!refreshed.ok) throw new Error();
+            link = await refreshed.json();
+        }
+    }
+    Object.assign(sharingTrip, link);
+    showShareState();
+    if (link.hasShare && !link.token) {
+        shareStatus.textContent = '原分享網址仍有效。開啟原網址一次後，即可在這裡複製。';
+    }
+}
+
+async function copyShareLink() {
+    if (!shareLink.value) {
+        shareStatus.textContent = '原分享網址仍有效。開啟原網址一次後，即可在這裡複製。';
+        return;
+    }
+    try {
+        await navigator.clipboard.writeText(shareLink.value);
+        shareStatus.textContent = '已複製分享網址。';
+    } catch {
+        shareLink.focus();
+        shareLink.select();
+        shareStatus.textContent = '請複製下方網址。';
+    }
+}
+
+async function loadTripEditors() {
+    try {
+        const response = await fetchTripApi(sharingEndpoint('editors'), {cache:'no-store'});
+        if (!response.ok) throw new Error();
+        const {editors} = await response.json();
+        tripEditorList.replaceChildren(...editors.map(({id,email}) => {
+            const row = document.createElement('li');
+            const address = document.createElement('span');
+            address.textContent = email;
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'ui-control ui-small ui-filter';
+            remove.textContent = '移除';
+            remove.setAttribute('aria-label', '移除編輯人員 ' + email);
+            remove.addEventListener('click', () => void changeTripEditor('remove-editor', {id}));
+            row.append(address,remove);
+            return row;
+        }));
+        return true;
+    } catch {
+        tripEditorStatus.textContent = '無法載入編輯人員，請關閉視窗後重試。';
+        return false;
+    }
+}
+
+async function changeTripEditor(mode, details) {
+    tripEditorStatus.textContent = '';
+    setShareBusy(true);
+    try {
+        const response = await fetchTripApi(sharingEndpoint(mode), {
+            method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(details)
+        });
+        if (!response.ok) {
+            const {error} = await response.json().catch(() => ({}));
+            const messages = {
+                'Invalid email':'請輸入有效的電子信箱。',
+                'Account not found':'這個電子信箱尚未註冊。',
+                'Already owns trip':'你已是這筆旅程的建立者。',
+                'Sharing unavailable':'請先建立分享網址。'
+            };
+            tripEditorStatus.textContent = messages[error] || '無法更新編輯人員，請重試。';
+            return;
+        }
+        if (mode === 'invite') tripEditorEmail.value = '';
+        if (await loadTripEditors()) {
+            tripEditorStatus.textContent = mode === 'invite' ? '已送出邀請。' : '已移除編輯權限。';
+        }
+    } catch {
+        tripEditorStatus.textContent = '無法更新編輯人員，請重試。';
+    } finally {
+        setShareBusy(false);
+    }
+}
+
 const accountControls = cloudHosted && !githubHosted ? initializeAccount({
     async refreshAccount() {
         if (tripListRequest) await tripListRequest;
         await loadTrips();
     },
-    reportError: message => { status.textContent = message; },
+    reportError: message => showTripListStatus(message, true),
     handleLinks:true
 }) : null;
 
 shareVisibility.addEventListener('change', async () => {
     const mode = shareVisibility.value;
-    const params = new URLSearchParams({mode});
-    if (sharingTrip.id) params.set('trip', sharingTrip.id);
     visibilityStatus.textContent = '';
     setShareBusy(true);
     try {
-        const response = await fetchTripApi('api/trip-share?' + params, {method:'POST'});
+        const response = await fetchTripApi(sharingEndpoint(mode), {method:'POST'});
         if (!response.ok) throw new Error();
         sharingTrip.visibility = mode;
-        if (mode === 'owner') sharingTrip.hasShare = false;
+        if (mode === 'owner') {
+            sharingTrip.hasShare = false;
+            sharingTrip.token = null;
+            rememberShareLink(sharingTrip.id, null);
+        }
         showShareState();
         visibilityStatus.textContent = {
             public:'所有人都可以觀看這筆行程。',private:'已改為私人。',owner:'已改為只有自己可看。'
         }[mode];
+        void loadTrips();
     } catch {
         shareVisibility.value = sharingTrip.visibility;
         visibilityStatus.textContent = '無法儲存變更，請重試。';
@@ -106,28 +234,35 @@ shareVisibility.addEventListener('change', async () => {
 shareForm.addEventListener('submit', async event => {
     event.preventDefault();
     if (sharingTrip.visibility === 'owner') return;
-    const mode = event.submitter?.value === 'revoke' ? 'revoke' : 'view';
-    const params = new URLSearchParams({mode});
-    if (sharingTrip.id) params.set('trip', sharingTrip.id);
+    const action = event.submitter?.value;
+    if (action === 'generate' && sharingTrip.hasShare) {
+        await copyShareLink();
+        return;
+    }
+    if (!sharingTrip.canManage) return;
+    if (action === 'invite') {
+        const email = tripEditorEmail.value.trim();
+        if (email && sharingTrip.hasShare) await changeTripEditor('invite', {email});
+        else {
+            tripEditorStatus.textContent = '請輸入受邀人的電子信箱。';
+            tripEditorEmail.focus();
+        }
+        return;
+    }
+    const mode = action === 'revoke' ? 'revoke' : 'view';
     shareStatus.textContent = '';
     setShareBusy(true);
     try {
-        const response = await fetchTripApi('api/trip-share?' + params, {method:'POST'});
+        const response = await fetchTripApi(sharingEndpoint(mode), {method:'POST'});
         if (!response.ok) throw new Error();
-        const {token} = await response.json();
-        sharingTrip.hasShare = !!token;
-        rememberShareLink(sharingTrip.id, token);
+        const link = await response.json();
+        Object.assign(sharingTrip, link);
+        rememberShareLink(sharingTrip.id, link.token);
         showShareState();
-        if (!token) shareStatus.textContent = '已撤銷分享，原有網址已失效。';
+        if (!link.hasShare) shareStatus.textContent = '已撤銷分享網址及受邀編輯權限。';
         else {
-            try {
-                await navigator.clipboard.writeText(shareLink.value);
-                shareStatus.textContent = '已複製分享網址。';
-            } catch {
-                shareLink.focus();
-                shareLink.select();
-                shareStatus.textContent = '請複製下方網址。';
-            }
+            await loadTripEditors();
+            await copyShareLink();
         }
     } catch {
         shareStatus.textContent = '目前無法更新分享設定，請重試。';
@@ -164,18 +299,21 @@ function formatTripDates(departure, returning) {
     return start + ' – ' + end.replaceAll('-', '/');
 }
 
-document.addEventListener('click', event => {
-    for (const settings of list.querySelectorAll('.trip-settings[open]')) {
-        if (!settings.contains(event.target)) settings.open = false;
-    }
+document.getElementById('trip-settings-close').addEventListener('click', () => tripSettingsDialog.close());
+tripSettingsShare.addEventListener('click', () => {
+    const {trip} = selectedTripSettings;
+    tripSettingsDialog.close();
+    void openTripSharing(trip);
 });
-document.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || removeDialog.open) return;
-    const settings = list.querySelector('.trip-settings[open]');
-    if (settings) {
-        settings.open = false;
-        settings.querySelector('summary').focus();
-    }
+tripSettingsCopy.addEventListener('click', () => {
+    const {trip,button} = selectedTripSettings;
+    tripSettingsDialog.close();
+    void copyTrip(trip, button);
+});
+tripSettingsDelete.addEventListener('click', () => {
+    const {trip,entry,button} = selectedTripSettings;
+    tripSettingsDialog.close();
+    confirmRemoval(trip, entry, button);
 });
 
 function confirmRemoval(trip, entry, button) {
@@ -195,7 +333,7 @@ removeDialog.addEventListener('close', () => {
 
 async function removeTrip(trip, entry, button) {
     button.disabled = true;
-    status.textContent = '';
+    showTripListStatus('');
     try {
         const endpoint = 'api/itinerary' + (trip.id ? '?trip=' + encodeURIComponent(trip.id) : '');
         const response = await fetch('./' + endpoint, {method: 'DELETE'});
@@ -204,17 +342,17 @@ async function removeTrip(trip, entry, button) {
             return;
         }
         if (response.status === 403) {
-            status.textContent = '請使用建立此旅程的帳戶登入後再刪除。';
+            showTripListStatus('請使用建立此旅程的帳戶登入後再刪除。', true);
             return;
         }
         if (!response.ok) throw new Error('Could not remove trip');
         rememberShareLink(trip.id, null);
         const neighbor = entry.nextElementSibling ?? entry.previousElementSibling;
         entry.remove();
-        (neighbor?.querySelector('summary') ?? create).focus();
-        if (!list.firstElementChild) status.textContent = '目前沒有旅行。';
+        (neighbor?.querySelector('.trip-settings') ?? create).focus();
+        await loadTrips();
     } catch {
-        status.textContent = '目前無法刪除旅程，請稍後再試。';
+        showTripListStatus('目前無法刪除旅程，請稍後再試。', true);
     } finally {
         button.disabled = false;
     }
@@ -222,7 +360,7 @@ async function removeTrip(trip, entry, button) {
 
 async function copyTrip(trip, button) {
     button.disabled = true;
-    status.textContent = '';
+    showTripListStatus('');
     try {
         const params = new URLSearchParams({copy:'1'});
         if (trip.id) params.set('trip', trip.id);
@@ -235,7 +373,7 @@ async function copyTrip(trip, button) {
         const {id} = await response.json();
         window.location.href = tripUrl(id);
     } catch {
-        status.textContent = '目前無法複製旅程，請稍後再試。';
+        showTripListStatus('目前無法複製旅程，請稍後再試。', true);
     } finally {
         button.disabled = false;
     }
@@ -262,11 +400,63 @@ function refreshLocalTripCard() {
     }
 }
 
+async function openTripSharing(trip) {
+    sharingTrip = trip;
+    sharingTrip.token = null;
+    shareForm.reset();
+    document.getElementById('share-title').textContent = trip.canManage ? '行程權限與分享' : '分享網址';
+    shareVisibility.value = trip.visibility;
+    shareStatus.textContent = '';
+    visibilityStatus.textContent = '';
+    tripEditorStatus.textContent = '';
+    tripEditorList.replaceChildren();
+    showShareState();
+    shareDialog.showModal();
+    setShareBusy(true);
+    try {
+        await loadShareLink();
+        if (!tripEditorFields.hidden) await loadTripEditors();
+    } catch {
+        shareStatus.textContent = '目前無法載入分享網址，請重試。';
+    } finally {
+        setShareBusy(false);
+    }
+}
+
+function renderTripCard(trip, canManage = false, showAccess = false) {
+    const entry = card.cloneNode(true);
+    entry.hidden = false;
+    const settings = entry.querySelector('.trip-settings');
+    const canShare = canManage || (showAccess && trip.canEdit);
+    settings.hidden = !canShare;
+    settings.setAttribute('aria-label', '「' + trip.title + '」行程設定');
+    entry.querySelector('a').href = tripUrl(trip.id);
+    entry.querySelector('strong').textContent = trip.title;
+    const dates = entry.querySelector('.trip-dates');
+    dates.textContent = formatTripDates(trip.departureDate, trip.returnDate);
+    dates.hidden = !dates.textContent;
+    if (showAccess) {
+        const access = entry.querySelector('.trip-shared-access');
+        access.textContent = trip.canEdit ? '可編輯' : '可觀看';
+        access.hidden = false;
+    }
+    if (!canShare) return entry;
+
+    settings.addEventListener('click', () => {
+        selectedTripSettings = {trip,entry,button:settings};
+        tripSettingsTitle.textContent = trip.title;
+        tripSettingsShare.textContent = canManage ? '行程權限與分享' : '分享網址';
+        tripSettingsCopy.hidden = tripSettingsDelete.hidden = !canManage;
+        tripSettingsDialog.showModal();
+    });
+    return entry;
+}
+
 async function fetchTrips() {
     if (!cloudHosted && !githubHosted) {
         refreshLocalTripCard();
         card.hidden = false;
-        status.textContent = '';
+        showTripListStatus('');
         list.removeAttribute('aria-busy');
         showSync('fa-desktop', '本機預覽');
         liveSite.hidden = false;
@@ -276,7 +466,7 @@ async function fetchTrips() {
     showSync('fa-cloud', '同步中');
     if (!hasLoadedTrips) {
         list.setAttribute('aria-busy', 'true');
-        status.textContent = '資料載入中…';
+        showTripListStatus('資料載入中…');
     }
     try {
         const response = await fetchTripApi('api/trips', {cache: 'no-store'});
@@ -286,48 +476,26 @@ async function fetchTrips() {
         signedIn = account;
         accountControls?.update({account,canManageAccounts});
         create.title = canEdit ? '新增旅程' : '登入後新增旅程';
-        list.replaceChildren(...trips.map(trip => {
-            const entry = card.cloneNode(true);
-            entry.hidden = false;
-            const settings = entry.querySelector('.trip-settings');
-            const canManage = !githubHosted && !!account && trip.canManage === true;
-            settings.hidden = !canManage;
-            settings.querySelector('summary').setAttribute('aria-label', '「' + trip.title + '」行程設定');
-            entry.querySelector('a').href = tripUrl(trip.id);
-            entry.querySelector('strong').textContent = trip.title;
-            const dates = entry.querySelector('.trip-dates');
-            dates.textContent = formatTripDates(trip.departureDate, trip.returnDate);
-            dates.hidden = !dates.textContent;
-            const shareButton = entry.querySelector('.share-trip');
-            shareButton.hidden = !canManage;
-            shareButton.addEventListener('click', () => {
-                sharingTrip = trip;
-                shareForm.reset();
-                shareVisibility.value = trip.visibility;
-                showShareState();
-                shareStatus.textContent = '';
-                visibilityStatus.textContent = '';
-                shareDialog.showModal();
-            });
-            const copyButton = entry.querySelector('.copy-trip');
-            copyButton.hidden = !canManage;
-            copyButton.setAttribute('aria-label', '複製「' + trip.title + '」');
-            copyButton.title = '複製旅程';
-            copyButton.addEventListener('click', () => copyTrip(trip, copyButton));
-            const button = entry.querySelector('.delete-trip');
-            button.hidden = !canManage;
-            button.setAttribute('aria-label', '刪除「' + trip.title + '」');
-            button.title = '刪除旅程';
-            button.addEventListener('click', () => confirmRemoval(trip, entry, button));
-            return entry;
-        }));
-        status.textContent = trips.length ? '' : '目前沒有可觀看的旅程。';
+        const own = trips.filter(trip => trip.canManage || !trip.visibility);
+        const shared = trips.filter(trip => trip.shared);
+        const explore = trips.filter(trip => trip.visibility === 'public');
+        list.replaceChildren(...own.map(trip => renderTripCard(trip, !!trip.canManage)));
+        sharedTrips.replaceChildren(...shared.map(trip => renderTripCard(trip, false, true)));
+        exploreTrips.replaceChildren(...explore.map(trip => renderTripCard(trip)));
+        if (cloudHosted) {
+            document.getElementById('shared-trip-section').hidden = false;
+            document.getElementById('explore-trip-section').hidden = false;
+        }
+        sharedTripsEmpty.textContent = account ? '目前沒有共享旅程。' : '登入後可查看共享旅程。';
+        sharedTripsEmpty.hidden = shared.length > 0;
+        exploreTripsEmpty.hidden = explore.length > 0;
+        showTripListStatus(own.length ? '' : cloudHosted ? '目前沒有自己的旅程。' : '目前沒有可觀看的旅程。');
         if (!hasLoadedTrips) list.classList.add('data-reveal');
         hasLoadedTrips = true;
         showSync('fa-cloud', '已同步', 'text-emerald-300');
         return true;
     } catch {
-        if (!hasLoadedTrips) status.textContent = '暫時無法載入旅行列表。';
+        if (!hasLoadedTrips) showTripListStatus('暫時無法載入旅行列表。', true);
         showSync('fa-circle-exclamation', '暫時無法同步', 'text-rose-300');
         if (signedIn) syncStatus.append(retrySync);
         else status.after(retrySync);
@@ -349,7 +517,7 @@ create.addEventListener('click', async () => {
         return;
     }
     create.disabled = true;
-    status.textContent = '';
+    showTripListStatus('');
     try {
         const response = await fetchTripApi('api/trips', {method: 'POST'});
         if (!githubHosted && response.status === 403) {
@@ -360,7 +528,7 @@ create.addEventListener('click', async () => {
         const {id} = await response.json();
         window.location.href = tripUrl(id) + '#new-trip';
     } catch {
-        status.textContent = '目前無法新增旅程，請稍後再試。';
+        showTripListStatus('目前無法新增旅程，請稍後再試。', true);
     } finally {
         create.disabled = false;
     }

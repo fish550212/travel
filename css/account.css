@@ -21,13 +21,7 @@
     gap: .35rem;
     margin-block: .75rem;
 }
-.account-fields input,
-.account-fields select {
-    min-width: 0;
-    width: 100%;
-    padding: .45rem;
-    font: inherit;
-}
+.account-fields .ui-field { width: 100%; }
 .account-fields [hidden] { display: none; }
 .page-header-inner {
     --page-header-padding: .75rem;
@@ -170,7 +164,8 @@
     text-align: end;
 }
 .account-menu-options { display: grid; gap: .5rem; margin-block-start: 1rem; }
-#account-logout { flex: 1; }
+.account-menu .dialog-actions:has(> #account-menu-close[hidden]) { display: none; }
+#account-menu-close { flex: 1; }
 
 @media (width < 1024px) {
     dialog.account-menu[open] {
@@ -192,6 +187,7 @@
 .account-info-name { display: flex; align-items: center; gap: .5rem; }
 
 #manage-accounts-dialog { width: min(42rem, 94vw); }
+.manage-accounts-heading { justify-content: space-between; gap: .75rem; }
 .managed-accounts { width: 100%; border-collapse: collapse; font-size: .875rem; }
 .managed-accounts :is(th, td) {
     padding: .45rem .35rem;

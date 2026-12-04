@@ -19,7 +19,7 @@ body {
 }
 dialog label,
 dialog legend { color: rgb(71 85 105 / var(--tw-text-opacity, 1)); }
-dialog :is(input, select, textarea) { color: #1e293b; }
+#search-input { padding-inline-start: 2.5rem; }
 
 .trip-date-field { min-width: 0; }
 .trip-date-field .flatpickr-wrapper {
@@ -29,9 +29,7 @@ dialog :is(input, select, textarea) { color: #1e293b; }
 .trip-date-field > input,
 .trip-date-field .flatpickr-input {
     appearance: none;
-    background: #fff;
-    text-align: left;
-    border-color: #e2e8f0;
+    text-align: start;
 }
 @media (pointer: coarse) {
     .trip-date-field > input:is([type="date"], [type="datetime-local"]) {
@@ -44,7 +42,6 @@ dialog :is(input, select, textarea) { color: #1e293b; }
     }
 }
 .trip-date-field .flatpickr-input {
-    padding-inline: .75rem;
     cursor: pointer;
     font-variant-numeric: tabular-nums;
 }
@@ -77,7 +74,7 @@ dialog :is(input, select, textarea) { color: #1e293b; }
 .place-required-label { display: inline-flex; align-items: baseline; gap: .2rem; }
 .place-required-label > span { color: #be123c; }
 #place-info-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-:is(#edit-itinerary, #edit-reminder, #edit-stay):enabled:hover { color: #075985; }
+#edit-itinerary:enabled:hover { color: #075985; }
 #edit-itinerary[aria-pressed="true"] { background-color: #0284c7; color: #fff; }
 #edit-itinerary[aria-pressed="true"]:enabled:hover { background-color: #0369a1; color: #fff; }
 :is(#edit-trip-title, #edit-reminder, #edit-itinerary, #add-trip-day, #add-place, #edit-stay, #reset-schedules)[hidden] {
@@ -165,16 +162,11 @@ dialog :is(input, select, textarea) { color: #1e293b; }
 .stop-editor { overflow-anchor: none; }
 .stop-editor summary::-webkit-details-marker { display: none; }
 .stop-editor [data-stop-note] {
-    box-sizing: border-box;
     min-block-size: 4.25rem;
     max-block-size: 10rem;
     field-sizing: content;
     overflow-wrap: anywhere;
     overflow-y: auto;
-    resize: vertical;
-    border-radius: var(--control-large-radius);
-    font-size: var(--control-large-text);
-    line-height: 1.45;
 }
 [data-stop-index]:has(.stop-editor[open]) > [data-note-preview] { display: none; }
 @media (hover: hover) {
@@ -230,10 +222,6 @@ body > .reorder-lifted {
     .trip-pane-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 }
 @media (width < 1024px) {
-    /* Prevent iOS Safari from zooming when the inline note field receives focus. */
-    .stop-editor [data-stop-note] {
-        font-size: max(16px, 1rem);
-    }
     dialog[id] {
         width: 90vw;
         max-width: none;

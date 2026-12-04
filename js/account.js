@@ -9,6 +9,8 @@ function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
     }
     const accountButton = document.getElementById('account-button');
     const accountMenu = document.getElementById('account-menu');
+    const accountLogout = document.getElementById('account-logout');
+    const accountMenuClose = document.getElementById('account-menu-close');
     const modalAccountMenu = window.matchMedia('(width < 1024px)');
     const accountDialog = document.getElementById('account-dialog');
     const accountForm = document.getElementById('account-form');
@@ -34,6 +36,7 @@ function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
     const editManagedAccountDialog = document.getElementById('edit-managed-account-dialog');
     const editManagedAccountForm = document.getElementById('edit-managed-account-form');
     const editManagedAccountStatus = document.getElementById('edit-managed-account-status');
+    const managedAccountSubmit = editManagedAccountForm.querySelector('[type="submit"]');
     const deleteManagedAccountDialog = document.getElementById('delete-managed-account-dialog');
     const deleteManagedAccountForm = document.getElementById('delete-managed-account-form');
     const deleteManagedAccountStatus = document.getElementById('delete-managed-account-status');
@@ -94,8 +97,9 @@ function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
         document.getElementById('account-confirm-field').hidden = !newPassword;
         confirmPassword.disabled = !newPassword;
         confirmPassword.value = '';
-        document.getElementById('account-email-label').textContent = register ? '註冊信箱' : '帳號';
+        document.getElementById('account-email-label').textContent = register ? '註冊帳號' : '帳號';
         document.getElementById('account-password-label').textContent = register ? '註冊密碼' : newPassword ? '新密碼' : '密碼';
+        accountPassword.placeholder = register ? '輸入註冊密碼' : '輸入密碼';
         document.getElementById('account-name-field').hidden = !register && !changeName;
         accountName.disabled = !register && !changeName;
         document.getElementById('account-current-password-field').hidden = !changePassword;
@@ -128,9 +132,10 @@ function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
 
     for (const button of accountForm.querySelectorAll('[data-account-mode]')) {
         button.addEventListener('click', () => {
-            if (button.dataset.accountMode === 'login') clearAccountLink();
-            showAccountMode(button.dataset.accountMode);
-            accountEmail.focus();
+            const mode = button.dataset.accountMode;
+            if (mode === 'login') clearAccountLink();
+            showAccountMode(mode);
+            (mode === 'register' ? accountName : accountEmail).focus();
         });
     }
 
@@ -195,7 +200,9 @@ function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
         if (open && !accountMenu.open) {
             document.getElementById('account-info-name').textContent = signedIn.displayName || '未設定';
             document.getElementById('account-info-email').textContent = signedIn.email;
-            if (modalAccountMenu.matches) accountMenu.showModal();
+            const modal = modalAccountMenu.matches;
+            accountMenuClose.hidden = !modal;
+            if (modal) accountMenu.showModal();
             else accountMenu.show();
         } else if (!open && accountMenu.open) {
             accountMenu.close();
@@ -230,7 +237,12 @@ function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
         accountButton.focus();
     });
 
-    document.getElementById('account-logout').addEventListener('click', async () => {
+    accountMenuClose.addEventListener('click', () => {
+        setAccountMenu(false);
+        accountButton.focus();
+    });
+
+    accountLogout.addEventListener('click', async () => {
         setAccountMenu(false);
         accountButton.disabled = true;
         try { await changeAccount('logout'); }
@@ -254,13 +266,33 @@ function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
         accountName.focus();
     });
 
-    function openManagedAccountEditor(account) {
+    function openManagedAccountEditor(account = null) {
         managedAccount = account;
-        document.getElementById('managed-account-email').textContent = account.email;
-        editManagedAccountForm.elements.displayName.defaultValue = account.displayName ?? '';
+        const creating = !account;
+        const {email,displayName,password} = editManagedAccountForm.elements;
+        const address = document.getElementById('managed-account-email');
+        address.hidden = creating;
+        address.textContent = account?.email ?? '';
+        document.getElementById('edit-managed-account-title').textContent = creating ? '建立帳號' : '編輯帳號';
+        document.getElementById('managed-account-email-field').hidden = !creating;
+        document.getElementById('open-delete-managed-account').hidden = creating;
+        document.getElementById('managed-account-password-hint').textContent = creating
+            ? '至少 6 個字元。建立後可使用此密碼登入。'
+            : '留空會保留原密碼。儲存新密碼後，該帳號需要重新登入。';
+        email.disabled = !creating;
+        email.required = creating;
+        const nameLabel = creating ? '使用者名稱' : '帳號名稱';
+        document.getElementById('managed-account-name-label').textContent = nameLabel;
+        displayName.placeholder = '輸入' + nameLabel;
+        displayName.defaultValue = account?.displayName ?? '';
+        password.required = creating;
+        password.placeholder = creating ? '輸入密碼' : '輸入新密碼';
+        managedAccountSubmit.textContent = creating ? '建立' : '儲存';
         editManagedAccountForm.reset();
         editManagedAccountDialog.showModal();
+        if (creating) displayName.focus();
     }
+    document.getElementById('open-create-managed-account').addEventListener('click', () => openManagedAccountEditor());
 
     async function loadManagedAccounts(page, message = '') {
         managedAccountsRequest?.abort();
@@ -339,21 +371,26 @@ function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
     });
     editManagedAccountDialog.addEventListener('close', () => editManagedAccountForm.reset());
     editManagedAccountDialog.addEventListener('cancel', event => {
-        if (editManagedAccountForm.querySelector('[type="submit"]').disabled) event.preventDefault();
+        if (managedAccountSubmit.disabled) event.preventDefault();
     });
     editManagedAccountForm.addEventListener('submit', async event => {
         event.preventDefault();
-        const {displayName,password} = Object.fromEntries(new FormData(editManagedAccountForm));
-        const {email} = managedAccount;
-        editManagedAccountStatus.textContent = '儲存中…';
-        for (const control of editManagedAccountForm.elements) control.disabled = true;
+        if (managedAccountSubmit.disabled) return;
+        const fields = Object.fromEntries(new FormData(editManagedAccountForm));
+        const creating = !managedAccount;
+        const email = managedAccount?.email ?? fields.email.trim();
+        const controls = [...editManagedAccountForm.elements].filter(control => !control.disabled);
+        editManagedAccountStatus.textContent = creating ? '建立中…' : '儲存中…';
+        for (const control of controls) control.disabled = true;
         try {
             const response = await fetch(adminAccountsPath, {
                 method:'POST', headers:{'Content-Type':'application/json'},
-                body:JSON.stringify({email,displayName,password:password || undefined})
+                body:JSON.stringify({action:creating ? 'create' : undefined,email,
+                    displayName:fields.displayName,password:fields.password || undefined})
             });
             if (!response.ok) {
-                const errors = {400:'請檢查帳號名稱及新密碼。',403:'需要以管理者帳號登入。',404:'查無此帳號。'};
+                const errors = {400:'請檢查信箱、帳號名稱及密碼。',403:'需要以管理者帳號登入。',404:'查無此帳號。',
+                    409:'此信箱已註冊。'};
                 editManagedAccountStatus.textContent = errors[response.status] || '暫時無法儲存帳號。';
                 return;
             }
@@ -369,12 +406,12 @@ function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
                 return;
             }
             document.getElementById('manage-accounts-title').focus();
-            await loadManagedAccounts(managedPage, '已儲存帳號變更。');
+            await loadManagedAccounts(managedPage, creating ? '帳號已建立。' : '已儲存帳號變更。');
             if (email === signedIn?.email) await refreshAccount();
         } catch {
             editManagedAccountStatus.textContent = '暫時無法儲存帳號。';
         } finally {
-            for (const control of editManagedAccountForm.elements) control.disabled = false;
+            for (const control of controls) control.disabled = false;
         }
     });
 

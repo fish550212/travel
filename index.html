@@ -49,38 +49,55 @@
                         <div class="account-menu-options">
                             <button id="open-change-password" class="ui-control ui-large dialog-button ui-action-edit" type="button">修改密碼</button>
                             <button id="open-manage-accounts" class="ui-control ui-large dialog-button ui-action-edit" type="button" hidden>管理帳號</button>
+                            <button id="account-logout" class="ui-control ui-large dialog-button ui-action-edit" type="button">登出</button>
                         </div>
                     </div>
                     <div class="dialog-actions">
-                        <button id="account-logout" class="ui-control ui-large dialog-button ui-action-edit" type="button">登出</button>
+                        <button id="account-menu-close" class="ui-control ui-large dialog-button ui-action-edit" type="button" hidden>關閉</button>
                     </div>
                 </div>
             </dialog>
         </div>
     </header>
     <main class="container">
-        <div class="list-heading">
-            <h1>旅行列表</h1>
-        </div>
-        <ul id="trips" class="trips" aria-busy="true">
-            <li hidden><a class="trip" href="./code_artifact.html">
-                <i class="trip-icon fa-solid fa-suitcase-rolling" aria-hidden="true"></i>
-                <span class="trip-label"><strong>旅遊計畫</strong><small class="trip-dates" hidden></small></span>
-            </a>
-                <details class="trip-settings" hidden>
-                    <summary class="ui-control ui-large ui-square icon-button" aria-label="行程設定" title="行程設定"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></summary>
-                    <div class="trip-actions">
-                        <button class="ui-control ui-large ui-square icon-button share-trip" type="button" aria-label="行程權限與分享" title="行程權限與分享" hidden><i class="fa-solid fa-link" aria-hidden="true"></i></button>
-                        <button class="ui-control ui-large ui-square ui-icon-16 icon-button copy-trip" type="button" aria-label="複製旅程" hidden><i class="fa-solid fa-clone" aria-hidden="true"></i></button>
-                        <button class="ui-control ui-large ui-square ui-icon-16 icon-button delete-trip ui-action-delete" type="button" aria-label="刪除旅程" hidden><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
-                    </div>
-                </details>
-            </li>
-        </ul>
-        <p id="trip-list-status" role="status">旅行資料載入中…</p>
+        <section class="trip-list-section" aria-labelledby="own-trip-title">
+            <h1 id="own-trip-title"><i class="fa-solid fa-suitcase-rolling" aria-hidden="true"></i>我的旅程</h1>
+            <ul id="trips" class="trips" aria-busy="true">
+                <li hidden><a class="trip" href="./code_artifact.html">
+                    <i class="trip-icon fa-solid fa-suitcase-rolling" aria-hidden="true"></i>
+                    <span class="trip-label"><strong>旅遊計畫</strong><small class="trip-dates" hidden></small><small class="trip-shared-access" hidden></small></span>
+                </a>
+                    <button class="ui-control ui-large ui-square icon-button trip-settings" type="button" aria-label="行程設定" title="行程設定" aria-haspopup="dialog" aria-controls="trip-settings-dialog" hidden><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button>
+                </li>
+            </ul>
+            <p id="trip-list-status" class="trip-section-empty" role="status">旅行資料載入中…</p>
+        </section>
+        <section id="shared-trip-section" class="trip-list-section" aria-labelledby="shared-trip-title" hidden>
+            <h2 id="shared-trip-title"><i class="fa-solid fa-user-group" aria-hidden="true"></i>共享旅程</h2>
+            <ul id="shared-trips" class="trips"></ul>
+            <p id="shared-trips-empty" class="trip-section-empty" hidden></p>
+        </section>
+        <section id="explore-trip-section" class="trip-list-section" aria-labelledby="explore-trip-title" hidden>
+            <h2 id="explore-trip-title"><i class="fa-solid fa-compass" aria-hidden="true"></i>探索旅程</h2>
+            <ul id="explore-trips" class="trips"></ul>
+            <p id="explore-trips-empty" class="trip-section-empty" hidden>目前沒有公開旅程。</p>
+        </section>
         <a id="live-trip-site" href="https://fish550212.github.io/travel/" hidden>開啟正式版</a>
     </main>
     <button id="create-trip" class="ui-control ui-large ui-square create-trip" type="button" aria-label="新增旅程" title="新增旅程"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+    <dialog id="trip-settings-dialog" class="remove-dialog" aria-labelledby="trip-settings-title">
+        <div class="dialog-layout">
+            <h2 id="trip-settings-title" tabindex="-1" autofocus></h2>
+            <div class="dialog-body trip-settings-options">
+                <button id="trip-settings-share" class="ui-control ui-large dialog-button ui-action-edit" type="button">行程權限與分享</button>
+                <button id="trip-settings-copy" class="ui-control ui-large dialog-button ui-action-edit" type="button">複製旅程</button>
+                <button id="trip-settings-delete" class="ui-control ui-large dialog-button ui-action-edit" type="button">刪除旅程</button>
+            </div>
+            <div class="dialog-actions">
+                <button id="trip-settings-close" class="ui-control ui-large dialog-button ui-action-edit" type="button">關閉</button>
+            </div>
+        </div>
+    </dialog>
     <dialog id="remove-trip-dialog" class="remove-dialog" aria-labelledby="remove-trip-title" aria-describedby="remove-trip-description">
         <form method="dialog" class="dialog-layout">
             <h2 id="remove-trip-title" tabindex="-1" autofocus>刪除旅程</h2>
@@ -96,11 +113,14 @@
             <h2 id="account-title">登入</h2>
             <div class="dialog-body account-fields">
                 <p id="account-status" class="dialog-status" role="status"></p>
-                <label id="account-email-field"><span id="account-email-label">帳號</span><input placeholder="輸入信箱" name="email" type="email" autocomplete="username" maxlength="254" required></label>
+                <label id="account-name-field" hidden>使用者名稱
+                    <input name="displayName" type="text" placeholder="輸入使用者名稱" autocomplete="nickname" maxlength="50" required disabled class="ui-control ui-large ui-field">
+                </label>
+                <label id="account-email-field"><span id="account-email-label">帳號</span><input placeholder="輸入電子信箱" name="email" type="email" autocomplete="username" maxlength="254" required class="ui-control ui-large ui-field"></label>
                 <div id="account-current-password-field" hidden>
                     <label for="account-current-password">目前密碼</label>
                     <div class="account-password-input">
-                        <input id="account-current-password" name="currentPassword" type="password" autocomplete="current-password" minlength="6" maxlength="128" required disabled>
+                        <input id="account-current-password" name="currentPassword" type="password" autocomplete="current-password" minlength="6" maxlength="128" required disabled class="ui-control ui-large ui-field">
                         <button class="ui-control ui-small ui-square icon-button account-text-button" type="button" aria-controls="account-current-password" aria-label="顯示密碼" title="顯示密碼">
                             <i class="fa-solid fa-eye-slash" aria-hidden="true"></i>
                         </button>
@@ -109,19 +129,16 @@
                 <div id="account-password-field">
                     <label id="account-password-label" for="account-password">密碼</label>
                     <div class="account-password-input">
-                        <input id="account-password" placeholder="輸入密碼" name="password" type="password" autocomplete="current-password" minlength="6" maxlength="128" required>
+                        <input id="account-password" placeholder="輸入密碼" name="password" type="password" autocomplete="current-password" minlength="6" maxlength="128" required class="ui-control ui-large ui-field">
                         <button id="toggle-account-password" class="ui-control ui-small ui-square icon-button account-text-button" type="button" aria-controls="account-password" aria-label="顯示密碼" title="顯示密碼">
                             <i class="fa-solid fa-eye-slash" aria-hidden="true"></i>
                         </button>
                     </div>
                 </div>
-                <label id="account-name-field" hidden>使用者名稱
-                    <input name="displayName" type="text" placeholder="輸入使用者名稱" autocomplete="nickname" maxlength="50" required disabled>
-                </label>
                 <div id="account-confirm-field" hidden>
                     <label for="account-confirm-password">確認新密碼</label>
                     <div class="account-password-input">
-                        <input id="account-confirm-password" name="confirmPassword" type="password" placeholder="再次輸入新密碼" autocomplete="new-password" minlength="6" maxlength="128" required disabled>
+                        <input id="account-confirm-password" name="confirmPassword" type="password" placeholder="再次輸入新密碼" autocomplete="new-password" minlength="6" maxlength="128" required disabled class="ui-control ui-large ui-field">
                         <button class="ui-control ui-small ui-square icon-button account-text-button" type="button" aria-controls="account-confirm-password" aria-label="顯示密碼" title="顯示密碼">
                             <i class="fa-solid fa-eye-slash" aria-hidden="true"></i>
                         </button>
@@ -141,7 +158,10 @@
     </dialog>
     <dialog id="manage-accounts-dialog" class="remove-dialog" aria-labelledby="manage-accounts-title">
         <div class="dialog-layout">
-            <h2 id="manage-accounts-title" tabindex="-1" autofocus>管理帳號</h2>
+            <div class="manage-accounts-heading">
+                <h2 id="manage-accounts-title" tabindex="-1" autofocus>管理帳號</h2>
+                <button id="open-create-managed-account" class="ui-control ui-small ui-filter" type="button">建立帳號</button>
+            </div>
             <div class="dialog-body">
                 <p id="manage-accounts-status" class="dialog-status" role="status"></p>
                 <table class="managed-accounts" role="table" aria-labelledby="manage-accounts-title">
@@ -161,7 +181,7 @@
     </dialog>
     <template id="managed-account-row">
         <tr role="row">
-            <td class="managed-account-actions" role="cell"><button class="ui-control ui-small ui-square ui-filter" type="button"><i class="fa-solid fa-gear" aria-hidden="true"></i></button></td>
+            <td class="managed-account-actions" role="cell"><button class="ui-control ui-small ui-square ui-icon-16 ui-icon-edit icon-button" type="button"><i class="fa-solid fa-gear" aria-hidden="true"></i></button></td>
             <td class="managed-account-name" role="cell"></td>
             <td class="managed-account-address" role="cell"></td>
         </tr>
@@ -171,12 +191,15 @@
             <h2 id="edit-managed-account-title">編輯帳號</h2>
             <div class="dialog-body account-fields">
                 <p id="managed-account-email"></p>
-                <label>帳號名稱
-                    <input name="displayName" type="text" maxlength="50" autocomplete="off" required>
+                <label><span id="managed-account-name-label">帳號名稱</span>
+                    <input name="displayName" type="text" placeholder="輸入帳號名稱" maxlength="50" autocomplete="off" required class="ui-control ui-large ui-field">
+                </label>
+                <label id="managed-account-email-field" hidden>帳號
+                    <input name="email" type="email" placeholder="輸入電子信箱" maxlength="254" autocomplete="off" disabled class="ui-control ui-large ui-field">
                 </label>
                 <label for="managed-account-password">密碼</label>
                 <div class="account-password-input">
-                    <input id="managed-account-password" name="password" type="password" minlength="6" maxlength="128" autocomplete="new-password" placeholder="輸入新密碼" aria-describedby="managed-account-password-hint">
+                    <input id="managed-account-password" name="password" type="password" minlength="6" maxlength="128" autocomplete="new-password" placeholder="輸入新密碼" aria-describedby="managed-account-password-hint" class="ui-control ui-large ui-field">
                     <button id="toggle-managed-account-password" class="ui-control ui-small ui-square icon-button account-text-button" type="button" aria-controls="managed-account-password" aria-label="顯示密碼" title="顯示密碼">
                         <i class="fa-solid fa-eye-slash" aria-hidden="true"></i>
                     </button>
@@ -211,21 +234,29 @@
             <h2 id="share-title">行程權限與分享</h2>
             <div class="dialog-body account-fields">
                 <p id="visibility-status" class="dialog-status" role="status"></p>
-                <label>行程隱私設定
-                    <select name="visibility"><option value="owner">只有自己</option><option value="private">私人</option><option value="public">公開（所有人可觀看）</option></select>
+                <label id="share-visibility-field">行程隱私設定
+                    <select name="visibility" class="ui-control ui-large ui-field"><option value="owner">只有自己</option><option value="private">私人</option><option value="public">公開（所有人可觀看）</option></select>
                 </label>
 
                 <div id="share-link-fields" hidden>
                     <p id="share-status" class="dialog-status" role="status"></p>
                     <p>持有分享網址的人可直接觀看行程，無需登入。</p>
-                    <p id="share-link-notice" hidden>建立新網址會使舊網址失效。</p>
-                    <label id="share-link-label" hidden>分享網址 <input id="share-link" type="url" readonly></label>
+                    <label id="share-link-label" hidden>分享網址 <input id="share-link" type="url" readonly class="ui-control ui-large ui-field"></label>
+                </div>
+                <div id="trip-editor-fields" hidden>
+                    <label for="trip-editor-email">加入編輯人員</label>
+                    <div class="trip-editor-invite">
+                        <input id="trip-editor-email" type="email" maxlength="254" placeholder="輸入電子信箱" class="ui-control ui-large ui-field">
+                        <button class="ui-control ui-large dialog-button dialog-button-primary" name="action" value="invite">送出邀請</button>
+                    </div>
+                    <p id="trip-editor-status" class="dialog-status" role="status"></p>
+                    <ul id="trip-editor-list" aria-label="編輯人員"></ul>
                 </div>
             </div>
             <div class="dialog-actions">
                 <button class="ui-control ui-large ui-action-edit dialog-button" type="button" data-close>關閉</button>
-                <button class="ui-control ui-large ui-action-revoke dialog-button" name="action" value="revoke" hidden>撤銷分享</button>
-                <button class="ui-control ui-large dialog-button dialog-button-primary" name="action" value="generate" hidden>建立分享網址</button>
+                <button class="ui-control ui-large ui-action-revoke dialog-button" name="action" value="revoke" formnovalidate hidden>撤銷分享</button>
+                <button class="ui-control ui-large dialog-button dialog-button-primary" name="action" value="generate" formnovalidate hidden>建立分享網址</button>
             </div>
         </form>
     </dialog>
