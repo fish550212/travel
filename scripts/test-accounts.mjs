@@ -1,4 +1,5 @@
 ﻿import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {api} from '../worker/api.mjs';
@@ -36,6 +37,7 @@ const shortPassword = await send('/api/account', {method:'POST',body:{
 }});
 assert.equal(shortPassword.status,400);
 async function signIn(action, email) {
+  let response;
   if (action === 'register') {
     const registration = {action,email,password,displayName:'  Test Traveler  '};
     assert.equal((await send('/api/account',{method:'POST',body:registration})).status,202);
@@ -47,20 +49,29 @@ async function signIn(action, email) {
     assert.equal((await send('/api/account',{method:'POST',body:{action:'login',email,password}})).status,401);
     const token = new URLSearchParams(registrationLink.hash.slice(1)).get('verify');
     const body = {action:'verify',token,password};
-    assert.equal((await send('/api/account',{method:'POST',body:{...body,password:'wrong12'}})).status,401);
-    assert.equal((await send('/api/account',{method:'POST',body})).status,201);
-    assert.equal((await send('/api/account',{method:'POST',body})).status,410);
+    const invalidPassword = await send('/api/account',{method:'POST',body:{...body,password:'wrong12'}});
+    assert.equal(invalidPassword.status,401);
+    assert.equal(invalidPassword.headers.has('Set-Cookie'),false);
+    response = await send('/api/account',{method:'POST',body});
+    assert.equal(response.status,201);
+    const replay = await send('/api/account',{method:'POST',body});
+    assert.equal(replay.status,410);
+    assert.equal(replay.headers.has('Set-Cookie'),false);
     const duplicate = await send('/api/account',{method:'POST',body:{...registration,email:email.toUpperCase()}});
     assert.equal(duplicate.status,409);
     assert.equal((await duplicate.json()).error,'Email already registered');
     assert.equal(registrationLink,firstLink);
+  } else {
+    response = await send('/api/account', {method:'POST',body:{action:'login',email,password}});
+    assert.equal(response.status,200);
   }
-  const response = await send('/api/account', {method:'POST',body:{action:'login',email,password}});
-  assert.equal(response.status,200);
-  assert.equal((await response.json()).account.displayName,'Test Traveler');
+  const {account} = await response.json();
+  assert.equal(account.displayName,'Test Traveler');
   const cookie = response.headers.get('Set-Cookie');
   assert.match(cookie, /HttpOnly; SameSite=Lax; Max-Age=604800; Secure/);
-  return cookie.split(';')[0];
+  const session = cookie.split(';')[0];
+  assert.deepEqual((await (await send('/api/account',{cookie:session})).json()).account,account);
+  return session;
 }
 const owner = await signIn('register','owner@example.test');
 const other = await signIn('register','other@example.test');
@@ -271,5 +282,93 @@ try {
 } finally {
   globalThis.fetch = nativeFetch;
 }
+
+const adminPath = '/api/admin/accounts';
+const adminEmail = 'fish550212@gmail.com';
+const accountKey = email => 'account:' + createHash('sha256').update(email).digest('hex');
+const insertAccount = db.prepare('INSERT INTO itineraries (id,payload) VALUES (?,?)');
+const adminRecord = JSON.parse(db.prepare('SELECT payload FROM itineraries WHERE id = ?')
+  .get(accountKey('other@example.test')).payload);
+delete adminRecord.reset;
+adminRecord.account = {...adminRecord.account,id:crypto.randomUUID(),email:adminEmail};
+insertAccount.run(accountKey(adminEmail),JSON.stringify(adminRecord));
+const admin = await signIn('login',adminEmail);
+assert.equal((await send(adminPath)).status,403);
+assert.equal((await send(adminPath,{cookie:other})).status,403);
+assert.equal((await (await send('/api/trips',{cookie:admin})).json()).canManageAccounts,true);
+assert.equal((await (await send('/api/trips',{cookie:other})).json()).canManageAccounts,false);
+for (let i = 1; i <= 7; i++) {
+  const email = `pagination-${i}@example.test`;
+  insertAccount.run(accountKey(email),JSON.stringify({account:{id:crypto.randomUUID(),email,displayName:'Pagination test'}}));
+}
+const firstPage = await (await send(adminPath,{cookie:admin})).json();
+const secondPage = await (await send(adminPath + '?page=2',{cookie:admin})).json();
+assert.equal(firstPage.total,11);
+assert.equal(firstPage.pageCount,2);
+assert.equal(firstPage.accounts.length,10);
+assert.equal(secondPage.accounts.length,1);
+assert.equal(new Set([...firstPage.accounts,...secondPage.accounts].map(account => account.email)).size,11);
+for (const account of [...firstPage.accounts,...secondPage.accounts]) {
+  assert.deepEqual(Object.keys(account).sort(),['displayName','email','id']);
+}
+const updateAccount = (cookie,body,from) => send(adminPath,{method:'POST',cookie,body,from});
+const changeOwnName = (cookie,displayName) => send('/api/account',{
+  method:'POST',cookie,body:{action:'change-name',displayName,email:adminEmail}
+});
+assert.equal((await changeOwnName(undefined,'Personal Name')).status,403);
+assert.equal((await changeOwnName(other,'  ')).status,400);
+assert.equal((await changeOwnName(other,'x'.repeat(51))).status,400);
+const ownName = await changeOwnName(other,'  Personal Name  ');
+assert.equal(ownName.status,200);
+assert.equal(ownName.headers.has('Set-Cookie'),false);
+assert.equal((await (await send('/api/account',{cookie:other})).json()).account.displayName,'Personal Name');
+assert.equal((await (await send('/api/account',{cookie:admin})).json()).account.displayName,'Test Traveler');
+const updateOther = {email:'other@example.test',displayName:' Renamed Traveler '};
+assert.equal((await updateAccount(other,updateOther)).status,403);
+assert.equal((await updateAccount(admin,updateOther,'https://other.example')).status,403);
+assert.equal((await updateAccount(admin,{...updateOther,displayName:'  '})).status,400);
+assert.equal((await updateAccount(admin,{...updateOther,password:'short'})).status,400);
+assert.equal((await updateAccount(admin,{...updateOther,email:'missing@example.test'})).status,404);
+assert.equal((await updateAccount(admin,updateOther)).status,200);
+assert.equal((await (await send('/api/account',{cookie:other})).json()).account.displayName,'Renamed Traveler');
+assert.equal((await updateAccount(admin,{...updateOther,password:'Changed123'})).status,200);
+assert.equal((await (await send('/api/account',{cookie:other})).json()).account,null);
+const loginOther = password => send('/api/account',{method:'POST',body:{action:'login',email:updateOther.email,password}});
+assert.equal((await loginOther(password)).status,401);
+const otherLogin = await loginOther('Changed123');
+assert.equal(otherLogin.status,200);
+const otherSession = otherLogin.headers.get('Set-Cookie').split(';')[0];
+const otherTrip = await (await send('/api/trips',{method:'POST',cookie:otherSession})).json();
+assert.equal((await send('/api/trip-share?mode=public&trip=' + otherTrip.id,
+  {method:'POST',cookie:otherSession})).status,200);
+const deleteAccount = (cookie,body,from) => send(adminPath,{method:'DELETE',cookie,body,from});
+const target = firstPage.accounts.find(account => account.email === updateOther.email);
+assert.equal((await deleteAccount(otherSession,target)).status,403);
+assert.equal((await deleteAccount(admin,target,'https://other.example')).status,403);
+assert.equal((await deleteAccount(admin,{...target,id:crypto.randomUUID()})).status,404);
+const deletion = await deleteAccount(admin,target);
+assert.equal(deletion.status,200);
+assert.deepEqual(await deletion.json(),{signInAgain:false});
+assert.equal((await deleteAccount(admin,target)).status,404);
+assert.equal((await (await send('/api/account',{cookie:otherSession})).json()).account,null);
+assert.equal((await loginOther('Changed123')).status,401);
+assert.equal((await send('/api/itinerary?trip=' + otherTrip.id)).status,200);
+const remaining = await (await send(adminPath + '?page=2',{cookie:admin})).json();
+assert.equal(remaining.total,10);
+assert.equal(remaining.page,1);
+const selfUpdate = await updateAccount(admin,{email:adminEmail,displayName:'Admin',password:'AdminChanged123'});
+assert.deepEqual(await selfUpdate.json(),{signInAgain:true});
+assert.match(selfUpdate.headers.get('Set-Cookie'),/Max-Age=0/);
+assert.equal((await send(adminPath,{cookie:admin})).status,403);
+const freshAdmin = await send('/api/account',{method:'POST',body:{
+  action:'login',email:adminEmail,password:'AdminChanged123'
+}});
+const freshAdminSession = freshAdmin.headers.get('Set-Cookie').split(';')[0];
+const selfDeletion = await deleteAccount(freshAdminSession,{email:adminEmail,id:adminRecord.account.id});
+assert.equal(selfDeletion.status,200);
+assert.deepEqual(await selfDeletion.json(),{signInAgain:true});
+assert.match(selfDeletion.headers.get('Set-Cookie'),/Max-Age=0/);
+assert.equal((await send(adminPath,{cookie:freshAdminSession})).status,403);
+
 db.close();
-console.log('Passed account registration, login, logout, trip isolation, share permissions, revocation and one-time password reset.');
+console.log('Passed account registration, login, logout, trip isolation, sharing, password reset and account administration.');

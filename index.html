@@ -17,29 +17,46 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+TC:wght@400;600;700&display=swap">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="./css/index.css">
+    <link rel="stylesheet" href="./css/account.css">
     <link rel="stylesheet" href="./css/controls.css">
 </head>
 <body class="site-background">
     <header>
-        <div class="container brand"><img src="./images/頭像-01.png" alt="" width="28" height="28">魚你同行</div>
-        <button id="account-button" class="ui-control ui-small ui-square ui-icon-16 account-icon" aria-controls="account-menu" type="button" aria-label="登入／註冊" title="登入／註冊" hidden>
-            <i class="fa-solid fa-user" aria-hidden="true"></i>
-        </button>
-        <dialog id="account-menu" class="account-menu" aria-labelledby="account-menu-title">
-            <div class="dialog-layout">
-                <h2 id="account-menu-title" class="account-menu-title" tabindex="-1" autofocus>帳戶</h2>
-                <div class="dialog-body">
-                    <dl class="account-info">
-                        <dt>名稱</dt><dd id="account-info-name"></dd>
-                        <dt>帳號</dt><dd id="account-info-email"></dd>
-                    </dl>
-                    <button id="open-change-password" class="ui-control ui-large dialog-button ui-action-edit" type="button">修改密碼</button>
+        <div class="page-header-inner brand">
+            <div class="brand-label"><img src="./images/頭像-01.png" alt="" width="28" height="28">魚你同行</div>
+            <button id="account-button" class="ui-control ui-small ui-square ui-icon-16 account-icon" aria-controls="account-menu" type="button" aria-label="登入／註冊" title="登入／註冊" hidden>
+                <i class="fa-solid fa-user" aria-hidden="true"></i>
+            </button>
+            <dialog id="account-menu" class="account-menu" aria-labelledby="account-menu-title">
+                <div class="dialog-layout">
+                    <div class="account-menu-heading">
+                        <h2 id="account-menu-title" tabindex="-1" autofocus>帳戶</h2>
+                        <div id="trip-sync-status" class="account-sync-status">
+                            <i id="trip-sync-icon" class="fa-solid fa-cloud" aria-hidden="true"></i>
+                            <span id="trip-sync-text" role="status">同步中</span>
+                            <button id="retry-trip-sync" class="account-text-button" type="button" hidden>重新同步</button>
+                        </div>
+                    </div>
+                    <div class="dialog-body">
+                        <dl class="account-info">
+                            <dt>名稱</dt>
+                            <dd class="account-info-name">
+                                <span id="account-info-name"></span>
+                                <button id="open-change-name" class="ui-control ui-small ui-square ui-filter icon-button" type="button" aria-label="編輯名稱" title="編輯名稱"><i class="fa-solid fa-gear" aria-hidden="true"></i></button>
+                            </dd>
+                            <dt>帳號</dt><dd id="account-info-email"></dd>
+                        </dl>
+                        <div class="account-menu-options">
+                            <button id="open-change-password" class="ui-control ui-large dialog-button ui-action-edit" type="button">修改密碼</button>
+                            <button id="open-manage-accounts" class="ui-control ui-large dialog-button ui-action-edit" type="button" hidden>管理帳號</button>
+                        </div>
+                    </div>
+                    <div class="dialog-actions">
+                        <button id="account-logout" class="ui-control ui-large dialog-button ui-action-edit" type="button">登出</button>
+                    </div>
                 </div>
-                <div class="dialog-actions">
-                    <button id="account-logout" class="ui-control ui-large dialog-button ui-action-edit" type="button">登出</button>
-                </div>
-            </div>
-        </dialog>
+            </dialog>
+        </div>
     </header>
     <main class="container">
         <div class="list-heading">
@@ -55,19 +72,14 @@
                     <div class="trip-actions">
                         <button class="ui-control ui-large ui-square icon-button share-trip" type="button" aria-label="行程權限與分享" title="行程權限與分享" hidden><i class="fa-solid fa-link" aria-hidden="true"></i></button>
                         <button class="ui-control ui-large ui-square ui-icon-16 icon-button copy-trip" type="button" aria-label="複製旅程" hidden><i class="fa-solid fa-clone" aria-hidden="true"></i></button>
-                        <button class="ui-control ui-large ui-square ui-icon-16 icon-button delete-trip" type="button" aria-label="刪除旅程" hidden><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
+                        <button class="ui-control ui-large ui-square ui-icon-16 icon-button delete-trip ui-action-delete" type="button" aria-label="刪除旅程" hidden><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
                     </div>
                 </details>
             </li>
         </ul>
         <p id="trip-list-status" role="status">旅行資料載入中…</p>
-    </main>
-    <div class="trip-sync">
-        <i id="trip-sync-icon" class="fa-solid fa-cloud" aria-hidden="true"></i>
-        <span id="trip-sync-text" role="status">同步中</span>
-        <button id="retry-trip-sync" class="ui-control ui-small" type="button" hidden>重新同步</button>
         <a id="live-trip-site" href="https://fish550212.github.io/travel/" hidden>開啟正式版</a>
-    </div>
+    </main>
     <button id="create-trip" class="ui-control ui-large ui-square create-trip" type="button" aria-label="新增旅程" title="新增旅程"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
     <dialog id="remove-trip-dialog" class="remove-dialog" aria-labelledby="remove-trip-title" aria-describedby="remove-trip-description">
         <form method="dialog" class="dialog-layout">
@@ -75,7 +87,7 @@
             <div class="dialog-body"><p id="remove-trip-description"></p></div>
             <div class="dialog-actions">
                 <button class="ui-control ui-large ui-action-edit dialog-button" value="cancel">取消</button>
-                <button class="ui-control ui-large dialog-button dialog-button-danger" value="delete">刪除</button>
+                <button class="ui-control ui-large dialog-button ui-action-delete" value="delete">刪除</button>
             </div>
         </form>
     </dialog>
@@ -85,16 +97,36 @@
             <div class="dialog-body account-fields">
                 <p id="account-status" class="dialog-status" role="status"></p>
                 <label id="account-email-field"><span id="account-email-label">帳號</span><input placeholder="輸入信箱" name="email" type="email" autocomplete="username" maxlength="254" required></label>
-                <label id="account-current-password-field" hidden>目前密碼
-                    <input name="currentPassword" type="password" autocomplete="current-password" minlength="6" maxlength="128" required disabled>
-                </label>
-                <label id="account-password-field"><span id="account-password-label">密碼</span><input placeholder="輸入密碼" name="password" type="password" autocomplete="current-password" minlength="6" maxlength="128" required></label>
+                <div id="account-current-password-field" hidden>
+                    <label for="account-current-password">目前密碼</label>
+                    <div class="account-password-input">
+                        <input id="account-current-password" name="currentPassword" type="password" autocomplete="current-password" minlength="6" maxlength="128" required disabled>
+                        <button class="ui-control ui-small ui-square icon-button account-text-button" type="button" aria-controls="account-current-password" aria-label="顯示密碼" title="顯示密碼">
+                            <i class="fa-solid fa-eye-slash" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </div>
+                <div id="account-password-field">
+                    <label id="account-password-label" for="account-password">密碼</label>
+                    <div class="account-password-input">
+                        <input id="account-password" placeholder="輸入密碼" name="password" type="password" autocomplete="current-password" minlength="6" maxlength="128" required>
+                        <button id="toggle-account-password" class="ui-control ui-small ui-square icon-button account-text-button" type="button" aria-controls="account-password" aria-label="顯示密碼" title="顯示密碼">
+                            <i class="fa-solid fa-eye-slash" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </div>
                 <label id="account-name-field" hidden>使用者名稱
                     <input name="displayName" type="text" placeholder="輸入使用者名稱" autocomplete="nickname" maxlength="50" required disabled>
                 </label>
-                <label id="account-confirm-field" hidden>確認新密碼
-                    <input name="confirmPassword" type="password" placeholder="再次輸入新密碼" autocomplete="new-password" minlength="6" maxlength="128" required disabled>
-                </label>
+                <div id="account-confirm-field" hidden>
+                    <label for="account-confirm-password">確認新密碼</label>
+                    <div class="account-password-input">
+                        <input id="account-confirm-password" name="confirmPassword" type="password" placeholder="再次輸入新密碼" autocomplete="new-password" minlength="6" maxlength="128" required disabled>
+                        <button class="ui-control ui-small ui-square icon-button account-text-button" type="button" aria-controls="account-confirm-password" aria-label="顯示密碼" title="顯示密碼">
+                            <i class="fa-solid fa-eye-slash" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </div>
                 <div id="account-links" class="account-links">
                     <button class="account-text-button" type="button" data-account-mode="reset">忘記密碼</button>
                     <button class="account-text-button" type="button" data-account-mode="register">註冊帳號</button>
@@ -104,6 +136,73 @@
                 <button class="ui-control ui-large ui-action-edit dialog-button" type="button" id="account-cancel" data-close>取消</button>
                 <button id="account-back" class="ui-control ui-large ui-action-edit dialog-button" type="button" data-account-mode="login" hidden>返回登入</button>
                 <button id="account-submit" class="ui-control ui-large dialog-button dialog-button-primary" name="action" value="login">登入</button>
+            </div>
+        </form>
+    </dialog>
+    <dialog id="manage-accounts-dialog" class="remove-dialog" aria-labelledby="manage-accounts-title">
+        <div class="dialog-layout">
+            <h2 id="manage-accounts-title" tabindex="-1" autofocus>管理帳號</h2>
+            <div class="dialog-body">
+                <p id="manage-accounts-status" class="dialog-status" role="status"></p>
+                <table class="managed-accounts" role="table" aria-labelledby="manage-accounts-title">
+                    <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">設定</th><th scope="col" role="columnheader">帳號名稱</th><th scope="col" role="columnheader">信箱</th></tr></thead>
+                    <tbody id="managed-accounts-list" role="rowgroup"></tbody>
+                </table>
+            </div>
+            <div class="dialog-actions managed-accounts-footer">
+                <nav class="managed-accounts-pages" aria-label="帳號列表分頁">
+                    <button id="managed-accounts-prev" class="ui-control ui-small ui-filter" type="button" disabled>上一頁</button>
+                    <span id="managed-accounts-page" aria-live="polite"></span>
+                    <button id="managed-accounts-next" class="ui-control ui-small ui-filter" type="button" disabled>下一頁</button>
+                </nav>
+                <button class="ui-control ui-large dialog-button ui-action-edit" type="button" data-close>關閉</button>
+            </div>
+        </div>
+    </dialog>
+    <template id="managed-account-row">
+        <tr role="row">
+            <td class="managed-account-actions" role="cell"><button class="ui-control ui-small ui-square ui-filter" type="button"><i class="fa-solid fa-gear" aria-hidden="true"></i></button></td>
+            <td class="managed-account-name" role="cell"></td>
+            <td class="managed-account-address" role="cell"></td>
+        </tr>
+    </template>
+    <dialog id="edit-managed-account-dialog" class="remove-dialog" aria-labelledby="edit-managed-account-title">
+        <form id="edit-managed-account-form" class="dialog-layout">
+            <h2 id="edit-managed-account-title">編輯帳號</h2>
+            <div class="dialog-body account-fields">
+                <p id="managed-account-email"></p>
+                <label>帳號名稱
+                    <input name="displayName" type="text" maxlength="50" autocomplete="off" required>
+                </label>
+                <label for="managed-account-password">密碼</label>
+                <div class="account-password-input">
+                    <input id="managed-account-password" name="password" type="password" minlength="6" maxlength="128" autocomplete="new-password" placeholder="輸入新密碼" aria-describedby="managed-account-password-hint">
+                    <button id="toggle-managed-account-password" class="ui-control ui-small ui-square icon-button account-text-button" type="button" aria-controls="managed-account-password" aria-label="顯示密碼" title="顯示密碼">
+                        <i class="fa-solid fa-eye-slash" aria-hidden="true"></i>
+                    </button>
+                </div>
+                <p id="managed-account-password-hint">留空會保留原密碼。儲存新密碼後，該帳號需要重新登入。</p>
+                <p id="edit-managed-account-status" class="dialog-status" role="status"></p>
+                <button id="open-delete-managed-account" class="ui-control ui-large dialog-button ui-action-delete" type="button">刪除帳號</button>
+            </div>
+            <div class="dialog-actions">
+                <button class="ui-control ui-large dialog-button ui-action-edit" type="button" data-close>取消</button>
+                <button class="ui-control ui-large dialog-button ui-action-edit" type="reset">重置</button>
+                <button class="ui-control ui-large dialog-button dialog-button-primary" type="submit">儲存</button>
+            </div>
+        </form>
+    </dialog>
+    <dialog id="delete-managed-account-dialog" class="remove-dialog" aria-labelledby="delete-managed-account-title" aria-describedby="delete-managed-account-email delete-managed-account-description">
+        <form id="delete-managed-account-form" class="dialog-layout">
+            <h2 id="delete-managed-account-title">刪除帳號</h2>
+            <div class="dialog-body">
+                <p id="delete-managed-account-email"></p>
+                <p id="delete-managed-account-description">刪除後，該帳號的登入狀態會失效，且無法再登入。已建立的行程會保留。</p>
+                <p id="delete-managed-account-status" class="dialog-status" role="status"></p>
+            </div>
+            <div class="dialog-actions">
+                <button class="ui-control ui-large dialog-button ui-action-edit" type="button" data-close autofocus>取消</button>
+                <button class="ui-control ui-large dialog-button ui-action-delete" type="submit">確認刪除</button>
             </div>
         </form>
     </dialog>
@@ -125,11 +224,12 @@
             </div>
             <div class="dialog-actions">
                 <button class="ui-control ui-large ui-action-edit dialog-button" type="button" data-close>關閉</button>
-                <button class="ui-control ui-large ui-action-delete dialog-button" name="action" value="revoke" hidden>撤銷分享</button>
+                <button class="ui-control ui-large ui-action-revoke dialog-button" name="action" value="revoke" hidden>撤銷分享</button>
                 <button class="ui-control ui-large dialog-button dialog-button-primary" name="action" value="generate" hidden>建立分享網址</button>
             </div>
         </form>
     </dialog>
+    <script src="./js/account.js"></script>
     <script src="./js/index.js"></script>
 </body>
 </html>

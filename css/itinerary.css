@@ -80,11 +80,9 @@ dialog :is(input, select, textarea) { color: #1e293b; }
 :is(#edit-itinerary, #edit-reminder, #edit-stay):enabled:hover { color: #075985; }
 #edit-itinerary[aria-pressed="true"] { background-color: #0284c7; color: #fff; }
 #edit-itinerary[aria-pressed="true"]:enabled:hover { background-color: #0369a1; color: #fff; }
-.page-header { --page-header-height: 60px; }
 :is(#edit-trip-title, #edit-reminder, #edit-itinerary, #add-trip-day, #add-place, #edit-stay, #reset-schedules)[hidden] {
     display: none;
 }
-.page-header-inner { height: var(--page-header-height); }
 #trip-header-title {
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -99,16 +97,40 @@ dialog :is(input, select, textarea) { color: #1e293b; }
 *::-webkit-scrollbar {
     display: none;
 }
-#trip-date-row .ui-control {
-    block-size: calc(var(--control-height) + 10px);
-}
+#trip-date-row { --day-tab-height: calc(var(--control-large-height) + 10px); }
 #trip-day-tabs {
     --day-tab-gap: 7px;
     gap: var(--day-tab-gap);
+    background: #494d510a;
+    border-radius: 8px 0px 0px 8px;
 }
 #trip-day-tabs > button {
     position: relative;
     flex: 1 0 4.25rem;
+    min-inline-size: 4.25rem;
+    row-gap: 3px;
+}
+#trip-day-tabs.has-overflow {
+    scroll-snap-type: x mandatory;
+}
+#trip-day-tabs.has-overflow > button {
+    flex: 0 0 var(--day-tab-width);
+    scroll-snap-align: start;
+}
+#add-trip-day {
+    position: relative;
+    z-index: 1;
+}
+#trip-day-tabs.has-more-days + #add-trip-day::before {
+    content: "";
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: calc(100% + .5rem);
+    block-size: var(--day-tab-height);
+    inline-size: 1.25rem;
+    transform: translateY(-50%);
+    background: linear-gradient(to right, #00000000, rgb(15 23 42 / 5%));
+    pointer-events: none;
 }
 #trip-day-tabs > button + button::before {
     content: "";
@@ -155,15 +177,6 @@ dialog :is(input, select, textarea) { color: #1e293b; }
     line-height: 1.45;
 }
 [data-stop-index]:has(.stop-editor[open]) > [data-note-preview] { display: none; }
-.stop-action-icon {
-    display: inline-grid;
-    width: 100%;
-    height: 100%;
-    place-items: center;
-    border: 1px solid #e2e8f0;
-    border-radius: inherit;
-    line-height: 1;
-}
 @media (hover: hover) {
     .trip-content-card:hover { border-color: #70aece; }
 }
@@ -208,6 +221,7 @@ body > .reorder-lifted {
     overflow: hidden;
 }
 @media (width >= 1024px) {
+    #trip-date-row .ui-control { block-size: var(--day-tab-height); }
     #trip-day-tabs { --day-tab-gap: 8px; }
     body { height: 100dvh; overflow-y: auto; }
     body > header { flex-shrink: 0; }
@@ -216,8 +230,7 @@ body > .reorder-lifted {
     .trip-pane-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 }
 @media (width < 1024px) {
-    /* Prevent iOS Safari from zooming when a small form control receives focus. */
-    dialog :is(input:not([type="checkbox"], [type="radio"]), textarea),
+    /* Prevent iOS Safari from zooming when the inline note field receives focus. */
     .stop-editor [data-stop-note] {
         font-size: max(16px, 1rem);
     }
@@ -232,10 +245,12 @@ body > .reorder-lifted {
         padding-bottom: calc(96px + env(safe-area-inset-bottom));
     }
     #trip-date-row {
+        --day-tab-height: 55px;
         position: sticky;
         top: var(--trip-date-sticky-top, 60px);
         z-index: 25;
     }
+    #trip-day-tabs > .ui-control { block-size: var(--day-tab-height); }
     #trip-date-row.is-stuck {
         /* Extend past the workspace gutter and the itinerary card padding. */
         margin-inline: calc(-1rem - 16px);
@@ -258,8 +273,7 @@ body > .reorder-lifted {
     .mobile-nav-target {
         scroll-margin-top: calc(5.5rem + env(safe-area-inset-top));
     }
-    #open-stay,
-    #cloud-sync-status {
+    #open-stay {
         display: none;
     }
     .mobile-nav {
@@ -343,8 +357,14 @@ body > .reorder-lifted {
 }
 
 
-#cloud-sync-status[hidden],
 #open-stay[hidden] { display: none; }
+
+#itinerary-sync-notice {
+    padding: .75rem 1rem;
+    color: #9f1239;
+    text-align: center;
+    font-size: .875rem;
+}
 
 #share-expired-message {
     margin: 0;

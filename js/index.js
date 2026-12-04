@@ -2,8 +2,7 @@ const list = document.getElementById('trips');
 const card = list.firstElementChild;
 const create = document.getElementById('create-trip');
 const status = document.getElementById('trip-list-status');
-const syncIcon = document.getElementById('trip-sync-icon');
-const syncText = document.getElementById('trip-sync-text');
+const syncStatus = document.getElementById('trip-sync-status');
 const retrySync = document.getElementById('retry-trip-sync');
 const liveSite = document.getElementById('live-trip-site');
 const removeDialog = document.getElementById('remove-trip-dialog');
@@ -19,29 +18,6 @@ let signedIn;
 let sharingTrip;
 const shareLinkStorageKey = 'yilan-share-links';
 let savedShareLinks = new Map();
-const accountLink = new URLSearchParams(window.location.hash.slice(1));
-let loginReturn = accountLink.get('login');
-let resetToken;
-let verificationToken;
-if (loginReturn && !/^\/code_artifact\.html(?:\?trip=trip-[a-f0-9-]{36})?(?:#share=[a-f0-9-]{72})?$/.test(loginReturn)) {
-    loginReturn = null;
-}
-const accountButton = document.getElementById('account-button');
-const accountMenu = document.getElementById('account-menu');
-const mobileAccountMenu = window.matchMedia('(max-width: 640px)');
-const accountDialog = document.getElementById('account-dialog');
-const accountForm = document.getElementById('account-form');
-const accountStatus = document.getElementById('account-status');
-const accountSubmit = document.getElementById('account-submit');
-const resetCooldownKey = 'yilan-password-reset-cooldown';
-const resetCooldownMs = 60_000;
-let resetCooldownUntil = Number(sessionStorage.getItem(resetCooldownKey)) || 0;
-let resetCooldownTimer;
-const accountEmail = accountForm.elements.namedItem('email');
-const accountPassword = accountForm.elements.namedItem('password');
-const currentPassword = accountForm.elements.namedItem('currentPassword');
-const confirmPassword = accountForm.elements.namedItem('confirmPassword');
-const accountName = accountForm.elements.namedItem('displayName');
 const shareDialog = document.getElementById('share-dialog');
 const shareForm = document.getElementById('share-form');
 const shareStatus = document.getElementById('share-status');
@@ -93,263 +69,16 @@ shareDialog.addEventListener('cancel', event => {
     if (shareVisibility.disabled) event.preventDefault();
 });
 
-for (const dialog of [accountDialog, shareDialog]) {
-    dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
-}
+shareDialog.querySelector('[data-close]').addEventListener('click', () => shareDialog.close());
 
-{
-    const dialog = accountDialog;
-    let startedOnBackdrop = false;
-    const isBackdrop = event => {
-        if (event.target !== dialog) return false;
-        const {left, right, top, bottom} = dialog.getBoundingClientRect();
-        return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
-    };
-    dialog.addEventListener('pointerdown', event => {
-        startedOnBackdrop = isBackdrop(event);
-    });
-    dialog.addEventListener('click', event => {
-        if (startedOnBackdrop && isBackdrop(event)) dialog.close();
-        startedOnBackdrop = false;
-    });
-}
-
-function updateResetButton() {
-    clearTimeout(resetCooldownTimer);
-    if (accountSubmit.value !== 'reset') return;
-
-    const remaining = Math.max(0, resetCooldownUntil - Date.now());
-    accountSubmit.disabled = remaining > 0;
-    accountSubmit.textContent = remaining
-        ? `重新寄送（${Math.ceil(remaining / 1000)} 秒）`
-        : '寄送重設信';
-    if (remaining) {
-        resetCooldownTimer = setTimeout(updateResetButton, remaining % 1000 || 1000);
-    }
-}
-
-function showAccountMode(mode) {
-    const login = mode === 'login';
-    const reset = mode === 'reset';
-    const register = mode === 'register';
-    const registrationSent = mode === 'registration-sent';
-    const verify = mode === 'verify';
-    const changePassword = mode === 'change-password';
-    const newPassword = mode === 'new-password' || changePassword;
-    const hideEmail = newPassword || verify || registrationSent;
-    document.getElementById('account-email-field').hidden = hideEmail;
-    accountEmail.disabled = hideEmail;
-    accountEmail.value = '';
-    document.getElementById('account-confirm-field').hidden = !newPassword;
-    confirmPassword.disabled = !newPassword;
-    confirmPassword.value = '';
-    document.getElementById('account-email-label').textContent = register ? '註冊信箱' : '帳號';
-    document.getElementById('account-password-label').textContent = register ? '註冊密碼' : newPassword ? '新密碼' : '密碼';
-    document.getElementById('account-name-field').hidden = !register;
-    accountName.disabled = !register;
-    document.getElementById('account-current-password-field').hidden = !changePassword;
-    currentPassword.disabled = !changePassword;
-    currentPassword.value = '';
-    const title = {login:'登入',register:'註冊帳號',reset:'忘記密碼','new-password':'設定新密碼',
-        verify:'完成註冊','registration-sent':'註冊帳號','change-password':'修改密碼'}[mode];
-    document.getElementById('account-title').textContent = title;
-    document.getElementById('account-password-field').hidden = reset || registrationSent;
-    document.getElementById('account-links').hidden = !login;
-    document.getElementById('account-back').hidden = login || changePassword;
-    document.getElementById('account-cancel').hidden = !login && !changePassword;
-    accountPassword.disabled = reset || registrationSent;
-    accountPassword.value = '';
-    accountPassword.autocomplete = login || verify ? 'current-password' : 'new-password';
-    accountStatus.textContent = '';
-    accountSubmit.value = mode;
-    accountSubmit.textContent = reset ? '寄送重設信' : newPassword ? '儲存新密碼' : title;
-    accountSubmit.hidden = registrationSent;
-    accountSubmit.disabled = registrationSent;
-    updateResetButton();
-}
-
-function clearAccountLink() {
-    resetToken = verificationToken = null;
-    const {accountLink: savedLink, ...state} = history.state ?? {};
-    if (savedLink) history.replaceState(state, '', location.href);
-}
-
-for (const button of accountForm.querySelectorAll('[data-account-mode]')) {
-    button.addEventListener('click', () => {
-        if (button.dataset.accountMode === 'login') clearAccountLink();
-        showAccountMode(button.dataset.accountMode);
-        accountEmail.focus();
-    });
-}
-
-function openAccount(mode = verificationToken ? 'verify' : resetToken ? 'new-password' : 'login') {
-    accountForm.reset();
-    showAccountMode(mode);
-    if (!accountDialog.open) accountDialog.showModal();
-}
-
-function openLinkedAccountForm(link, savedLink) {
-    if (!cloudHosted) return;
-    const urlLink = {reset:link.get('reset'),verify:link.get('verify')};
-    const hasUrlLink = urlLink.reset || urlLink.verify;
-    const activeLink = hasUrlLink ? urlLink : savedLink;
-    if (!activeLink?.reset && !activeLink?.verify) return;
-
-    resetToken = activeLink.reset;
-    verificationToken = activeLink.verify;
-    if (hasUrlLink) {
-        history.replaceState({...history.state,accountLink:activeLink}, '', location.pathname + location.search);
-    }
-    openAccount();
-    if (verificationToken) accountStatus.textContent = '請輸入註冊時設定的密碼以完成驗證。';
-    accountPassword.focus();
-}
-
-async function changeAccount(action, fields = {}) {
-    const response = await fetch('./api/account', {
-        method:'POST', headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({action,...fields})
-    });
-    if (!response.ok) {
-        if (action === 'reset' && response.status === 404) throw new Error('查無此帳號，請確認輸入的信箱。');
-        if (action === 'register' && response.status === 503) throw new Error('目前無法寄送驗證信，請稍後再試。');
-        if (action === 'register' && response.status === 409) {
-            const result = await response.json().catch(() => null);
-            throw new Error(result?.error === 'Verification already requested'
-                ? '此信箱已申請註冊，請查收驗證信，或稍後再試。'
-                : '此信箱已註冊，請返回登入或使用忘記密碼。');
-        }
-        if (action === 'verify' && response.status === 410) throw new Error('驗證連結無效或已過期，請重新註冊。');
-        if (action === 'verify' && response.status === 401) throw new Error('請輸入註冊時設定的密碼。');
-        if (action === 'change-password' && response.status === 401) throw new Error('目前密碼不正確。');
-        if (action === 'change-password' && response.status === 403) throw new Error('登入已失效，請重新登入。');
-        const errors = {400:'請檢查信箱、密碼和使用者名稱。',401:'信箱或密碼錯誤。',409:'此信箱已註冊。',429:'嘗試次數過多，請稍後再試。'};
-        const resetErrors = {400:'請檢查信箱或密碼格式。',410:'重設連結無效或已過期，請重新申請。',503:'目前無法寄送重設信，請稍後再試。'};
-        const message = (action === 'reset' || action === 'new-password') && resetErrors[response.status];
-        throw new Error(message || errors[response.status] || '目前無法完成帳號操作。');
-    }
-    if (['reset','new-password','register','verify','change-password'].includes(action)) return;
-    if (action !== 'logout' && loginReturn) {
-        window.location.replace(loginReturn);
-        return;
-    }
-    if (tripListRequest) await tripListRequest;
-    await loadTrips();
-}
-
-function setAccountMenu(open) {
-    if (open && !accountMenu.open) {
-        document.getElementById('account-info-name').textContent = signedIn.displayName || '未設定';
-        document.getElementById('account-info-email').textContent = signedIn.email;
-        if (mobileAccountMenu.matches) accountMenu.showModal();
-        else accountMenu.show();
-    } else if (!open && accountMenu.open) {
-        accountMenu.close();
-    }
-    if (signedIn) accountButton.setAttribute('aria-expanded', String(open));
-    else accountButton.removeAttribute('aria-expanded');
-}
-
-accountButton.addEventListener('click', () => {
-    if (!signedIn) { openAccount(); return; }
-    setAccountMenu(!accountMenu.open);
-});
-
-document.addEventListener('click', event => {
-    if (accountMenu.open && (event.target === accountMenu ||
-        (!accountButton.contains(event.target) && !accountMenu.contains(event.target)))) {
-        setAccountMenu(false);
-    }
-});
-
-document.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || !accountMenu.open) return;
-    event.preventDefault();
-    setAccountMenu(false);
-    accountButton.focus();
-});
-
-mobileAccountMenu.addEventListener('change', () => {
-    if (!accountMenu.open) return;
-    setAccountMenu(false);
-    accountButton.focus();
-});
-
-document.getElementById('account-logout').addEventListener('click', async () => {
-    setAccountMenu(false);
-    accountButton.disabled = true;
-    try { await changeAccount('logout'); }
-    catch (error) { status.textContent = error.message; }
-    finally {
-        accountButton.disabled = false;
-        accountButton.focus();
-    }
-});
-
-document.getElementById('open-change-password').addEventListener('click', () => {
-    setAccountMenu(false);
-    openAccount('change-password');
-    currentPassword.focus();
-});
-
-accountEmail.addEventListener('input', () => {
-    if (accountSubmit.value === 'register' ||
-        (accountSubmit.value === 'reset' && Date.now() >= resetCooldownUntil)) {
-        accountStatus.textContent = '';
-    }
-});
-
-accountForm.addEventListener('submit', async event => {
-    event.preventDefault();
-    if (accountSubmit.disabled) return;
-    const action = accountSubmit.value;
-    const {confirmPassword:confirmation, ...fields} = Object.fromEntries(new FormData(accountForm));
-    accountStatus.textContent = '';
-    if (['new-password','change-password'].includes(action)) {
-        if (fields.password !== confirmation) {
-            accountStatus.textContent = '兩次輸入的密碼不一致。';
-            confirmPassword.focus();
-            return;
-        }
-        if (action === 'new-password') fields.token = resetToken;
-    }
-    if (action === 'verify') fields.token = verificationToken;
-    for (const button of accountForm.querySelectorAll('button')) button.disabled = true;
-    try {
-        await changeAccount(action, fields);
-        if (action === 'reset') {
-            resetCooldownUntil = Date.now() + resetCooldownMs;
-            sessionStorage.setItem(resetCooldownKey, String(resetCooldownUntil));
-            accountStatus.textContent = '已寄送密碼重設信';
-            return;
-        }
-        if (action === 'register') {
-            accountForm.reset();
-            showAccountMode('registration-sent');
-            accountStatus.textContent = '已寄送帳號驗證信，請開啟信中的連結完成註冊。';
-            return;
-        }
-        if (['new-password','verify','change-password'].includes(action)) {
-            clearAccountLink();
-            await loadTrips();
-            showAccountMode('login');
-            accountStatus.textContent = action === 'verify' ? '信箱已驗證，請登入。' : '密碼已更新，請用新密碼登入。';
-            accountEmail.focus();
-            return;
-        }
-        accountDialog.close();
-        accountForm.reset();
-    } catch (error) {
-        if (!['reset','register'].includes(action) || accountEmail.value === fields.email) {
-            accountStatus.textContent = error.message;
-        }
-    } finally {
-        for (const button of accountForm.querySelectorAll('button')) button.disabled = false;
-        accountSubmit.disabled = accountSubmit.hidden;
-        updateResetButton();
-        if (accountSubmit.value === 'registration-sent') document.getElementById('account-back').focus();
-    }
-});
+const accountControls = cloudHosted && !githubHosted ? initializeAccount({
+    async refreshAccount() {
+        if (tripListRequest) await tripListRequest;
+        await loadTrips();
+    },
+    reportError: message => { status.textContent = message; },
+    handleLinks:true
+}) : null;
 
 shareVisibility.addEventListener('change', async () => {
     const mode = shareVisibility.value;
@@ -407,9 +136,8 @@ shareForm.addEventListener('submit', async event => {
     }
 });
 
-function showSync(icon, label) {
-    syncIcon.className = 'fa-solid ' + icon;
-    syncText.textContent = label;
+function showSync(icon, label, color = '') {
+    renderAccountSyncStatus(syncStatus, {text:label,icon,color});
 }
 
 function tripUrl(id) {
@@ -472,7 +200,7 @@ async function removeTrip(trip, entry, button) {
         const endpoint = 'api/itinerary' + (trip.id ? '?trip=' + encodeURIComponent(trip.id) : '');
         const response = await fetch('./' + endpoint, {method: 'DELETE'});
         if (response.status === 401) {
-            openAccount();
+            accountControls?.openAccount();
             return;
         }
         if (response.status === 403) {
@@ -500,7 +228,7 @@ async function copyTrip(trip, button) {
         if (trip.id) params.set('trip', trip.id);
         const response = await fetchTripApi('api/trips?' + params, {method:'POST'});
         if (!githubHosted && response.status === 403) {
-            openAccount();
+            accountControls?.openAccount();
             return;
         }
         if (!response.ok) throw new Error('Could not copy trip');
@@ -553,14 +281,10 @@ async function fetchTrips() {
     try {
         const response = await fetchTripApi('api/trips', {cache: 'no-store'});
         if (!response.ok) throw new Error('Could not load trips');
-        const {trips, account, canEdit} = await response.json();
+        const {trips, account, canEdit, canManageAccounts} = await response.json();
         if (!hasLoadedTrips || signedIn?.id !== account?.id) restoreShareLinks(account);
         signedIn = account;
-        accountButton.hidden = githubHosted;
-        const accountLabel = account ? '帳戶選單' : '登入／註冊';
-        accountButton.setAttribute('aria-label', accountLabel);
-        accountButton.title = accountLabel;
-        setAccountMenu(!!account && accountMenu.open);
+        accountControls?.update({account,canManageAccounts});
         create.title = canEdit ? '新增旅程' : '登入後新增旅程';
         list.replaceChildren(...trips.map(trip => {
             const entry = card.cloneNode(true);
@@ -600,11 +324,13 @@ async function fetchTrips() {
         status.textContent = trips.length ? '' : '目前沒有可觀看的旅程。';
         if (!hasLoadedTrips) list.classList.add('data-reveal');
         hasLoadedTrips = true;
-        showSync('fa-circle-check', '雲端已同步');
+        showSync('fa-cloud', '已同步', 'text-emerald-300');
         return true;
     } catch {
         if (!hasLoadedTrips) status.textContent = '暫時無法載入旅行列表。';
-        showSync('fa-circle-exclamation', '暫時無法同步');
+        showSync('fa-circle-exclamation', '暫時無法同步', 'text-rose-300');
+        if (signedIn) syncStatus.append(retrySync);
+        else status.after(retrySync);
         retrySync.hidden = false;
         return false;
     } finally {
@@ -619,8 +345,7 @@ create.addEventListener('click', async () => {
         return;
     }
     if (!signedIn) {
-        openAccount();
-        if (verificationToken) accountStatus.textContent = '請輸入註冊時設定的密碼以完成驗證。';
+        accountControls?.openAccount();
         return;
     }
     create.disabled = true;
@@ -628,12 +353,12 @@ create.addEventListener('click', async () => {
     try {
         const response = await fetchTripApi('api/trips', {method: 'POST'});
         if (!githubHosted && response.status === 403) {
-            openAccount();
+            accountControls?.openAccount();
             return;
         }
         if (!response.ok) throw new Error('Could not create trip');
         const {id} = await response.json();
-        window.location.href = tripUrl(id);
+        window.location.href = tripUrl(id) + '#new-trip';
     } catch {
         status.textContent = '目前無法新增旅程，請稍後再試。';
     } finally {
@@ -647,13 +372,4 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pageshow', event => {
     if (event.persisted) void loadTrips();
 });
-window.addEventListener('hashchange', () => {
-    openLinkedAccountForm(new URLSearchParams(window.location.hash.slice(1)));
-});
-openLinkedAccountForm(accountLink, history.state?.accountLink);
-void loadTrips().then(() => {
-    if (!cloudHosted || resetToken || verificationToken) return;
-    if (!loginReturn) return;
-    if (signedIn) window.location.replace(loginReturn);
-    else openAccount();
-});
+void loadTrips().then(() => accountControls?.restoreLogin());

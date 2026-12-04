@@ -7,9 +7,11 @@ const pages = {
 };
 const files = {
   '/css/index.css': 'text/css; charset=utf-8',
+  '/css/account.css': 'text/css; charset=utf-8',
   '/css/itinerary.css': 'text/css; charset=utf-8',
   '/css/controls.css': 'text/css; charset=utf-8',
   '/js/index.js': 'text/javascript; charset=utf-8',
+  '/js/account.js': 'text/javascript; charset=utf-8',
   '/js/itinerary.js': 'text/javascript; charset=utf-8',
   '/images/頭像-01.png': 'image/png',
   '/images/logo-03.png': 'image/png',
@@ -30,7 +32,7 @@ const source = api + '\nconst pages = ' + JSON.stringify(pages) +
 export default {async fetch(request,env) {
   const path = new URL(request.url).pathname;
   try {
-    if (path === '/api/itinerary' || path === '/api/trips' || path === '/api/account' || path === '/api/trip-share') return await api(request,env);
+    if (['/api/itinerary','/api/trips','/api/account','/api/admin/accounts','/api/trip-share'].includes(path)) return await api(request,env);
     const pagePath = path === '/' ? '/index.html' : path;
     if (Object.hasOwn(pages, pagePath)) {
       return new Response(pages[pagePath], {headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});

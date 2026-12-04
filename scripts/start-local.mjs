@@ -62,8 +62,8 @@ const js = 'text/javascript; charset=utf-8';
 const css = 'text/css; charset=utf-8';
 const assets = new Map([
   ['/index.html', html], ['/code_artifact.html', html],
-  ['/js/index.js', js], ['/js/itinerary.js', js],
-  ['/css/index.css', css], ['/css/itinerary.css', css], ['/css/controls.css', css],
+  ['/js/index.js', js], ['/js/itinerary.js', js], ['/js/account.js', js],
+  ['/css/index.css', css], ['/css/itinerary.css', css], ['/css/controls.css', css], ['/css/account.css', css],
   ['/images/頭像-01.png', 'image/png'], ['/images/logo-03.png', 'image/png'], ['/images/bg.png', 'image/png']
 ]);
 const apiOptions = {includeExample:false};
@@ -112,7 +112,7 @@ async function serve(incoming, outgoing, publicSite) {
     }
     const apiHeaders = new Headers(incoming.headers);
     apiHeaders.delete('oai-authenticated-user-email');
-    if (['/api/trips', '/api/itinerary', '/api/account', '/api/trip-share'].includes(url.pathname)) {
+    if (['/api/trips', '/api/itinerary', '/api/account', '/api/admin/accounts', '/api/trip-share'].includes(url.pathname)) {
       const options = {method:incoming.method, headers:apiHeaders};
       if (!['GET', 'HEAD'].includes(incoming.method)) {
         options.body = Readable.toWeb(incoming);

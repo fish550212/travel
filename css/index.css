@@ -13,12 +13,12 @@ header {
     padding-left: max(1rem, env(safe-area-inset-left, 0px));
     padding-right: max(1rem, env(safe-area-inset-right, 0px));
 }
-.brand { display: flex; align-items: center; gap: .75rem; height: 60px; font-weight: 700; justify-content: center;}
+.brand { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+.brand-label { grid-column: 2; display: flex; align-items: center; gap: .75rem; font-weight: 700; }
+.brand > .account-icon { grid-column: 3; justify-self: end; }
 main { padding-block: 1.25rem 6rem; }
 .list-heading { display: flex; align-items: center; justify-content: space-between; min-height: 2.5rem; margin-block-end: .625rem; }
 h1 { margin: 0; font-size: 1.125rem; }
-.icon-button { display: grid; place-items: center; flex: 0 0 auto; border: 0; cursor: pointer; }
-.icon-button:disabled { opacity: .5; cursor: default; }
 .trips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: .75rem; padding: 0; margin: 0; list-style: none; }
 .trips > li {
     --trip-actions-space: calc(2 * var(--control-large-height) + .5rem);
@@ -77,14 +77,12 @@ h1 { margin: 0; font-size: 1.125rem; }
     .trips > li::before { transition: inset-inline-end 180ms ease-out; }
     .trip-settings { transition: inline-size 180ms ease-out; }
 }
-.trip-actions button {
+.trip-actions .copy-trip {
     background: transparent;
     color: #0369a1;
 }
 .trip-actions button:disabled { opacity: .5; cursor: wait; }
 .trip-actions .copy-trip:enabled:hover { background: #f0f9ff; }
-.trip-actions .delete-trip { color: #be123c; }
-.trip-actions .delete-trip:enabled:hover { background: #fff1f2; }
 .trip { display: flex; align-items: center; gap: .75rem; flex: 1; min-width: 0; padding: 1rem; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
 .trip-icon { flex-shrink: 0; }
 .trip-label { display: grid; gap: .125rem; min-width: 0; }
@@ -93,170 +91,9 @@ h1 { margin: 0; font-size: 1.125rem; }
 .create-trip.ui-square { --control-height: 50px; position: fixed; inset-inline-end: max(1rem, env(safe-area-inset-right)); bottom: calc(1rem + env(safe-area-inset-bottom)); display: grid; place-items: center; border: 0; background: #0284c7; color: #fff; cursor: pointer; box-shadow: 0 4px 12px rgb(10 80 123 / 25%); }
 .create-trip:hover { background: #0369a1; }
 .create-trip:disabled { opacity: .65; cursor: wait; }
-.trip-sync { position: fixed; inset-inline-start: 50%; bottom: calc(1rem + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .25rem; min-height: 3.25rem; padding: .4rem .75rem; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; color: #475569; font-size: .75rem; line-height: 1.25; white-space: nowrap; }
-.trip-sync i { color: #0369a1; font-size: .875rem; }
-.trip-sync a, .trip-sync button { color: #0369a1; font: inherit; text-decoration: underline; }
-.trip-sync button { padding: 0; border: 0; background: transparent; cursor: pointer; }
+@media (width < 1024px) {
+    .create-trip.ui-square { --control-height: var(--control-large-height); }
+}
+#live-trip-site { color: #0369a1; font-size: .875rem; }
 #trip-list-status { color: #9f1239; font-size: .875rem; }
 #trips[aria-busy="true"] + #trip-list-status { color: #64748b; }
-.remove-dialog { width: min(28rem, 90vw); padding: 0; border: 0; border-radius: 12px; color: #1e293b; }
-.remove-dialog::backdrop { background: rgb(15 23 42 / 50%); }
-.remove-dialog h2 { outline: none; margin: 0; font-size: 1.125rem; }
-.remove-dialog p { overflow-wrap: anywhere; }
-
-@media (prefers-reduced-motion: no-preference) {
-    #account-dialog,
-    #account-dialog::backdrop {
-        transition: opacity 180ms ease-out, display 180ms allow-discrete, overlay 180ms allow-discrete;
-    }
-    #account-dialog:not([open]),
-    #account-dialog:not([open])::backdrop {
-        opacity: 0;
-    }
-}
-
-
-.account-fields label {
-    display: grid;
-    gap: .35rem;
-    margin-block: .75rem;
-}
-.account-fields input,
-.account-fields select {
-    min-width: 0;
-    width: 100%;
-    padding: .45rem;
-    font: inherit;
-}
-.account-fields [hidden] { display: none; }
-.account-icon {
-    position: absolute;
-    inset-block-end: calc((60px - var(--control-small-height)) / 2);
-    inset-inline-end: max(1rem, env(safe-area-inset-right, 0px));
-    display: grid;
-    place-items: center;
-    border: 0;
-    background: transparent;
-    color: #e0f2fe;
-    cursor: pointer;
-}
-.account-icon[hidden] { display: none; }
-@media (hover: hover) {
-    .account-icon:enabled:hover { background: rgb(255 255 255 / 10%); }
-}
-.account-icon:focus-visible { background: rgb(255 255 255 / 10%); }
-.account-icon:focus-visible { outline: 2px solid currentColor; }
-.account-icon:disabled { opacity: .6; cursor: wait; }
-
-.account-links {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: .5rem;
-}
-.account-text-button {
-    min-block-size: 32px;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: #075985;
-    font: inherit;
-    font-size: .875rem;
-    cursor: pointer;
-}
-.account-text-button:enabled:hover { text-decoration: underline; }
-.account-text-button:focus-visible {
-    outline: 2px solid #0369a1;
-    outline-offset: 2px;
-}
-.account-text-button:disabled { opacity: .6; cursor: wait; }
-.account-links[hidden], .dialog-button[hidden] { display: none; }
-.dialog-button {
-    padding-inline: clamp(.25rem, 1.5vw, .875rem);
-    border: 1px solid transparent;
-    font-weight: 600;
-    cursor: pointer;
-}
-.dialog-button.ui-action-edit {
-    border-color: #d2dae3;
-}
-.dialog-button.ui-action-edit:enabled:hover {
-    background: #e2e8f0;
-}
-.remove-dialog .dialog-actions > .dialog-button.ui-action-edit {
-    background-color: #f4f8fa;
-    color: rgb(77 106 123);
-}
-.remove-dialog .dialog-actions > .dialog-button.ui-action-edit:enabled:hover {
-    background-color: #e2e8f0;
-}
-.dialog-button.ui-action-delete {
-    border-color: #fecdd3;
-}
-.dialog-button.ui-action-delete:enabled:hover {
-    background-color: #ffe4e6;
-}
-.dialog-button-danger {
-    background-color: #be123c;
-    color: #fff;
-}
-.dialog-button-danger:enabled:hover {
-    background-color: #9f1239;
-}
-.dialog-button-primary {
-    background-color: #0284c7;
-    color: #fff;
-}
-.dialog-button-primary:enabled:hover {
-    background-color: #0369a1;
-}
-.dialog-button:focus-visible {
-    outline: 2px solid #0369a1;
-    outline-offset: 2px;
-}
-.dialog-button:disabled {
-    opacity: .6;
-    cursor: wait;
-}
-
-.dialog-status { margin-block: 0; color: #075985; }
-
-
-.account-menu {
-    position: absolute;
-    z-index: 5;
-    inset: calc(100% + .25rem) auto auto auto;
-    inset-inline-end: max(1rem, env(safe-area-inset-right, 0px));
-    inline-size: min(20rem, 90vw);
-    margin: 0;
-    padding: 0;
-    border: 1px solid #e2e8f0;
-    border-radius: var(--control-large-radius);
-    background: #fff;
-    color: #1e293b;
-    box-shadow: 0 6px 16px rgb(15 23 42 / 14%);
-}
-.account-menu-title { margin: 0; font-size: 1.125rem; }
-.account-menu-title:focus { outline: none; }
-.account-menu .dialog-button { background: #fff; color: inherit; }
-.account-menu .dialog-button:enabled:hover { background: #f3f4f6; }
-#open-change-password { margin-block-start: 1rem; }
-#account-logout { flex: 1; }
-
-@media (max-width: 640px) {
-    dialog.account-menu[open] {
-        position: fixed;
-        inset: 0;
-        margin: auto;
-        inline-size: min(28rem, 90vw);
-        max-inline-size: none;
-        border: 0;
-        border-radius: 12px;
-    }
-    .account-menu::backdrop { background: rgb(15 23 42 / 50%); }
-}
-
-.account-info { margin: 0; display: grid; gap: .25rem; }
-.account-info dt { font-weight: 600; }
-.account-info dd { margin: 0; overflow-wrap: anywhere; }
-.account-info dd + dt { margin-block-start: .75rem; }

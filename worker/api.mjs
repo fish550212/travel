@@ -14,6 +14,12 @@ async function accountPasswordDigest(password, salt) {
 }
 const sessionCookie = 'yougo_session';
 const sessionSeconds = 7 * 24 * 60 * 60;
+const accountAdminEmail = 'fish550212@gmail.com';
+const accountsPerPage = 10;
+
+function canManageAccounts(account) {
+  return account?.email === accountAdminEmail;
+}
 
 function sessionId(request) {
   return request.headers.get('Cookie')?.match(/(?:^|;\s*)yougo_session=([a-f0-9-]{72})(?:;|$)/)?.[1];
@@ -38,6 +44,9 @@ function validEmail(email) {
 function validAccountPassword(password) {
   return typeof password === 'string' && password.length >= 6 && password.length <= 128;
 }
+function validDisplayName(displayName) {
+  return typeof displayName === 'string' && !!displayName.trim() && displayName.length <= 50;
+}
 async function currentAccount(request, db) {
   const token = sessionId(request);
   if (!token) return null;
@@ -51,6 +60,18 @@ async function currentAccount(request, db) {
 }
 function accountCookie(url, token, seconds) {
   return `${sessionCookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${url.protocol === 'https:' ? '; Secure' : ''}`;
+}
+async function signInAccount(request, db, url, record, status = 200) {
+  const token = crypto.randomUUID() + crypto.randomUUID();
+  await db.prepare("DELETE FROM itineraries WHERE substr(id,1,8) = 'session:' AND json_extract(payload,'$.expires') <= ?")
+    .bind(Date.now()).run();
+  await db.prepare('INSERT INTO itineraries (id,payload) VALUES (?,?)').bind('session:' + await keyDigest(token),
+    JSON.stringify({account:record.account,passwordVersion:record.passwordVersion,expires:Date.now() + sessionSeconds * 1000})).run();
+  const previous = sessionId(request);
+  if (previous) await db.prepare('DELETE FROM itineraries WHERE id = ?').bind('session:' + await keyDigest(previous)).run();
+  const response = json({account:record.account}, status);
+  response.headers.set('Set-Cookie', accountCookie(url, token, sessionSeconds));
+  return response;
 }
 const resetDuration = 15 * 60 * 1000;
 
@@ -104,14 +125,13 @@ async function finishAccountReset(request, db, url, {token,password}) {
   if (!await belowAccountLimit(db, 'reset-completion-rate', 30)) return json({error:'Too many attempts'}, 429);
   const digest = await keyDigest(token);
   const expired = () => json({error:'Reset link expired or invalid'}, 410);
-  const row = await db.prepare(`SELECT id, payload FROM itineraries WHERE id LIKE 'account:%'
+  const row = await db.prepare(`SELECT id FROM itineraries WHERE id LIKE 'account:%'
     AND json_extract(payload, '$.reset.digest') = ? AND json_extract(payload, '$.reset.expires') > ?`)
     .bind(digest,Date.now()).first();
   if (!row) return expired();
-  const {account} = JSON.parse(row.payload);
   const salt = crypto.randomUUID();
-  const next = {account,salt,digest:await accountPasswordDigest(password,salt),passwordVersion:crypto.randomUUID()};
-  const updated = await db.prepare(`UPDATE itineraries SET payload = ? WHERE id = ?
+  const next = {salt,digest:await accountPasswordDigest(password,salt),passwordVersion:crypto.randomUUID(),reset:null};
+  const updated = await db.prepare(`UPDATE itineraries SET payload = json_patch(payload, ?) WHERE id = ?
     AND json_extract(payload, '$.reset.digest') = ? AND json_extract(payload, '$.reset.expires') > ?`)
     .bind(JSON.stringify(next),row.id,digest,Date.now()).run();
   if (!updated.meta.changes) return expired();
@@ -152,7 +172,7 @@ async function requestRegistration(env, url, email, password, displayName) {
   return json({accepted:true}, 202);
 }
 
-async function verifyRegistration(request, db, {token,password}) {
+async function verifyRegistration(request, db, url, {token,password}) {
   if (!/^[a-f0-9-]{72}$/.test(typeof token === 'string' ? token : '') ||
       !validAccountPassword(password)) {
     return json({error:'Invalid registration details'}, 400);
@@ -175,7 +195,7 @@ async function verifyRegistration(request, db, {token,password}) {
     .bind(await accountKey(email),JSON.stringify(record),pending.id,digest,Date.now()).run();
   if (!result.meta.changes) return json({error:'Verification link expired or invalid'}, 410);
   await db.prepare("DELETE FROM itineraries WHERE id = ? AND json_extract(payload,'$.digest') = ?").bind(pending.id,digest).run();
-  return json({account:record.account}, 201);
+  return signInAccount(request, db, url, record, 201);
 }
 
 async function changeAccountPassword(request, db, url, account, {currentPassword,password}) {
@@ -191,8 +211,8 @@ async function changeAccountPassword(request, db, url, account, {currentPassword
     return json({error:'Invalid current password'}, 401);
   }
   const salt = crypto.randomUUID();
-  const next = {account,salt,digest:await accountPasswordDigest(password,salt),passwordVersion:crypto.randomUUID()};
-  const updated = await db.prepare("UPDATE itineraries SET payload = ? WHERE id = ? AND json_extract(payload,'$.digest') = ?")
+  const next = {salt,digest:await accountPasswordDigest(password,salt),passwordVersion:crypto.randomUUID(),reset:null};
+  const updated = await db.prepare("UPDATE itineraries SET payload = json_patch(payload, ?) WHERE id = ? AND json_extract(payload,'$.digest') = ?")
     .bind(JSON.stringify(next),id,record.digest).run();
   if (!updated.meta.changes) return json({error:'Invalid current password'}, 401);
   const response = json({account:null});
@@ -202,7 +222,7 @@ async function changeAccountPassword(request, db, url, account, {currentPassword
 
 async function accountRequest(request, env, url, origin, account) {
   const db = env.DB;
-  if (request.method === 'GET') return json({account});
+  if (request.method === 'GET') return json({account,canManageAccounts:canManageAccounts(account)});
   if (request.method !== 'POST') return json({error:'Method not allowed'}, 405);
   if (origin !== url.origin) return json({error:'Invalid origin'}, 403);
   const text = await request.text();
@@ -219,9 +239,19 @@ async function accountRequest(request, env, url, origin, account) {
   if (data?.action === 'reset') return requestAccountReset(request, env, url, data.email);
   if (data?.action === 'new-password') return finishAccountReset(request, db, url, data);
   if (data?.action === 'change-password') return changeAccountPassword(request,db,url,account,data);
+  if (data?.action === 'change-name') {
+    if (!account) return json({error:'Sign-in required'}, 403);
+    if (!validDisplayName(data.displayName)) return json({error:'Invalid display name'}, 400);
+    const displayName = data.displayName.trim();
+    const updated = await db.prepare(`UPDATE itineraries SET payload = json_set(payload, '$.account.displayName', ?)
+      WHERE id = ? AND json_extract(payload, '$.account.id') = ?`)
+      .bind(displayName,await accountKey(account.email),account.id).run();
+    if (!updated.meta.changes) return json({error:'Sign-in required'}, 403);
+    return json({account:{...account,displayName}});
+  }
   if (data?.action === 'verify') {
     if (!await belowSourceLimit(request,db,'verification',30)) return json({error:'Too many attempts'},429);
-    return verifyRegistration(request,db,data);
+    return verifyRegistration(request,db,url,data);
   }
   const {action, email, password, displayName} = data ?? {};
   if (!['login','register'].includes(action) || !validEmail(email) || !validAccountPassword(password)) {
@@ -233,7 +263,7 @@ async function accountRequest(request, env, url, origin, account) {
   }
   const id = await accountKey(normalized);
   if (action === 'register') {
-    if (typeof displayName !== 'string' || !displayName.trim() || displayName.length > 50) {
+    if (!validDisplayName(displayName)) {
       return json({error:'Invalid display name'},400);
     }
     if (!await belowAccountLimit(db,'registration-account:' + id,5)) return json({error:'Too many attempts'},429);
@@ -247,15 +277,58 @@ async function accountRequest(request, env, url, origin, account) {
   if (!record || record.digest !== digest) {
     return json({error:'Invalid credentials'}, 401);
   }
-  const token = crypto.randomUUID() + crypto.randomUUID();
-  const previous = sessionId(request);
-  if (previous) await db.prepare('DELETE FROM itineraries WHERE id = ?').bind('session:' + await keyDigest(previous)).run();
-  await db.prepare("DELETE FROM itineraries WHERE substr(id,1,8) = 'session:' AND json_extract(payload,'$.expires') <= ?")
-    .bind(Date.now()).run();
-  await db.prepare('INSERT INTO itineraries (id,payload) VALUES (?,?)').bind('session:' + await keyDigest(token),
-    JSON.stringify({account:record.account,passwordVersion:record.passwordVersion,expires:Date.now() + sessionSeconds * 1000})).run();
-  const response = json({account:record.account});
-  response.headers.set('Set-Cookie', accountCookie(url, token, sessionSeconds));
+  return signInAccount(request, db, url, record);
+}
+
+async function manageAccounts(request, db, url, origin, account) {
+  if (!canManageAccounts(account)) return json({error:'Administrator access required'}, 403);
+  if (request.method === 'GET') {
+    const {total} = await db.prepare('SELECT count(*) AS total FROM itineraries WHERE id GLOB ?').bind('account:*').first();
+    const pageCount = Math.max(1, Math.ceil(total / accountsPerPage));
+    const requestedPage = Number(url.searchParams.get('page'));
+    const page = Number.isSafeInteger(requestedPage) ? Math.max(1, Math.min(requestedPage, pageCount)) : 1;
+    const {results:accounts} = await db.prepare(`SELECT json_extract(payload, '$.account.id') AS id,
+      json_extract(payload, '$.account.email') AS email,
+      json_extract(payload, '$.account.displayName') AS displayName FROM itineraries
+      WHERE id GLOB 'account:*' ORDER BY email, itineraries.id LIMIT ? OFFSET ?`)
+      .bind(accountsPerPage, (page - 1) * accountsPerPage).all();
+    return json({accounts,page,pageCount,total});
+  }
+  if (!['POST','DELETE'].includes(request.method)) return json({error:'Method not allowed'}, 405);
+  if (origin !== url.origin) return json({error:'Invalid origin'}, 403);
+  const text = await request.text();
+  if (text.length > 2000) return json({error:'Too large'}, 413);
+  let data;
+  try { data = JSON.parse(text); } catch { return json({error:'Invalid JSON'}, 400); }
+  const {id,email,displayName,password} = data ?? {};
+  if (!validEmail(email)) return json({error:'Invalid account details'}, 400);
+  if (request.method === 'DELETE') {
+    if (typeof id !== 'string' || !id || id.length > 128) return json({error:'Invalid account details'}, 400);
+    const removed = await db.prepare(`DELETE FROM itineraries WHERE id = ?
+      AND json_extract(payload, '$.account.id') = ?`).bind(await accountKey(email),id).run();
+    if (!removed.meta.changes) return json({error:'Account not found'}, 404);
+    const signInAgain = id === account.id;
+    const response = json({signInAgain});
+    if (signInAgain) response.headers.set('Set-Cookie',accountCookie(url,'',0));
+    return response;
+  }
+  if (!validDisplayName(displayName) ||
+      (password !== undefined && !validAccountPassword(password))) {
+    return json({error:'Invalid account details'}, 400);
+  }
+  const patch = {account:{displayName:displayName.trim()}};
+  if (password !== undefined) {
+    const salt = crypto.randomUUID();
+    Object.assign(patch, {
+      salt,digest:await accountPasswordDigest(password,salt),passwordVersion:crypto.randomUUID(),reset:null
+    });
+  }
+  const updated = await db.prepare('UPDATE itineraries SET payload = json_patch(payload, ?) WHERE id = ?')
+    .bind(JSON.stringify(patch),await accountKey(email)).run();
+  if (!updated.meta.changes) return json({error:'Account not found'}, 404);
+  const signInAgain = password !== undefined && email.toLowerCase() === account.email;
+  const response = json({signInAgain});
+  if (signInAgain) response.headers.set('Set-Cookie',accountCookie(url,'',0));
   return response;
 }
 
@@ -289,6 +362,7 @@ async function handleTripRequest(request, env, url, origin, github, includeExamp
   if (!env.DB) return json({error:'Storage unavailable'}, 503);
   const account = github ? null : await currentAccount(request, env.DB);
   if (url.pathname === '/api/account') return accountRequest(request, env, url, origin, account);
+  if (url.pathname === '/api/admin/accounts') return manageAccounts(request, env.DB, url, origin, account);
   if (url.pathname === '/api/trips') {
     if (request.method === 'GET') {
       const {results} = await env.DB.prepare(`WITH viewer(account_id) AS (VALUES (?))
@@ -332,7 +406,7 @@ async function handleTripRequest(request, env, url, origin, github, includeExamp
         departureDate:original?.departureDate || (includeExample ? '2026-12-12' : null),
         returnDate:original?.returnDate || (includeExample ? '2026-12-14' : null)
       });
-      return json({trips,canEdit:!!account,account});
+      return json({trips,canEdit:!!account,account,canManageAccounts:canManageAccounts(account)});
     }
     if (request.method !== 'POST') return json({error:'Method not allowed'}, 405);
     if (!account) return json({error:'Sign-in required'}, 403);

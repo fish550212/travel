@@ -21,13 +21,14 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css">
     <link rel="stylesheet" href="./css/itinerary.css">
+    <link rel="stylesheet" href="./css/account.css">
     <link rel="stylesheet" href="./css/controls.css">
 </head>
 <body class="site-background bg-slate-50 text-slate-600 min-h-screen flex flex-col">
 
     <!-- 頂部導航列：改為單一清新水藍色（無漸層） -->
     <header class="page-header bg-[#0a507b] text-slate-50 shadow-sm sticky  top-0 z-50">
-        <div class="page-header-inner max-w-7xl mx-auto px-3 sm:px-4 flex flex-row justify-between items-center gap-2 sm:gap-3">
+        <div class="page-header-inner flex flex-row justify-between items-center gap-2 sm:gap-3">
             <div class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
                 <a id="back-to-trip-list" href="./index.html" aria-label="返回旅行列表" title="返回旅行列表" class="ui-icon-16 ui-control ui-small ui-square inline-grid shrink-0 place-items-center text-sky-100 hover:bg-white/10"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></a>
                 
@@ -37,11 +38,6 @@
                 </div>
             </div>
             <div class="flex shrink-0 justify-end items-center gap-2 max-w-[65%] sm:max-w-none">
-                <!-- 雲端同步狀態指示器 -->
-                <div id="cloud-sync-status" role="status" class="ui-icon-16 text-sky-100 text-xs flex min-h-8 min-w-8 items-center justify-center gap-1.5">
-                    <i class="fa-solid fa-cloud text-sky-200" aria-hidden="true"></i>
-                    <span id="sync-text" class="sr-only">同步中</span>
-                </div>
                 <span id="completed-counter" class="bg-black/20 text-sm px-3.5 py-1.5 rounded-full border border-white/10 hidden sm:flex items-center gap-1.5 text-sky-100">
                     <i class="fa-solid fa-circle-check text-sky-200"></i> 總景點數 <span id="total-count">12</span> 個
                 </span>
@@ -53,7 +49,10 @@
                     <i class="fa-solid fa-bed text-sm" aria-hidden="true"></i>
                 </button>
                 <button id="edit-trip-title" hidden type="button" disabled aria-label="旅程編輯" title="旅程編輯" class="ui-icon-16 ui-control ui-small ui-square inline-grid shrink-0 place-items-center text-sky-100 hover:bg-white/10 disabled:opacity-50">
-                    <i class="fa-solid fa-calendar-days text-sm" aria-hidden="true"></i>
+                    <i class="fa-solid fa-suitcase-rolling text-sm" aria-hidden="true"></i>
+                </button>
+                <button id="account-button" class="ui-control ui-small ui-square ui-icon-16 account-icon" aria-controls="account-menu" type="button" aria-label="登入／註冊" title="登入／註冊" hidden>
+                    <i class="fa-solid fa-user" aria-hidden="true"></i>
                 </button>
             </div>
         </div>
@@ -61,6 +60,7 @@
 
     <!-- 主要內容區：採用左右排版 -->
     <p id="share-expired-message" role="status" hidden></p>
+    <p id="itinerary-sync-notice" role="status" hidden></p>
     <main id="trip-workspace" data-view="itinerary" aria-busy="true" class="trip-workspace max-w-7xl mx-auto px-4 py-4 w-full grid grid-cols-1 gap-4 flex-1">
         <p id="trip-loading-status" class="text-sm text-slate-500 text-center" role="status">資料載入中…</p>
 
@@ -128,9 +128,9 @@
 
                 <!-- 分類篩選 -->
                 <div class="flex gap-1.5 shrink-0 w-full sm:w-auto">
-                    <button id="filter-all" class="ui-control ui-small filter-btn bg-[#606d80] text-white px-3 font-medium transition shadow-xs">全部</button>
-                    <button id="filter-attraction" class="ui-control ui-small filter-btn bg-slate-100 hover:bg-slate-200 text-slate-600 px-3 font-medium transition">景點</button>
-                    <button id="filter-restaurant" class="ui-control ui-small filter-btn bg-slate-100 hover:bg-slate-200 text-slate-600 px-3 font-medium transition">美食</button>
+                    <button id="filter-all" class="ui-control ui-small ui-filter filter-btn" type="button" aria-pressed="true">全部</button>
+                    <button id="filter-attraction" class="ui-control ui-small ui-filter filter-btn" type="button" aria-pressed="false">景點</button>
+                    <button id="filter-restaurant" class="ui-control ui-small ui-filter filter-btn" type="button" aria-pressed="false">美食</button>
                 </div>
             </div>
 
@@ -171,8 +171,8 @@
                 <a id="stay-map" target="_blank" rel="noopener noreferrer" aria-label="開啟住宿地圖" class="ui-control ui-large hidden shrink-0 items-center gap-1.5 bg-orange-50 hover:bg-orange-100 text-orange-800 px-3 font-medium border border-orange-200 hover:border-orange-300"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> 地圖</a>
             </div>
             <dl class="grid gap-[10px] my-[10px] text-sm">
-                <div class="bg-sky-100 border border-sky-200 rounded-[8px] p-3"><dt class="text-sky-800 font-semibold text-xs mb-1">入住</dt><dd id="stay-check-in" class="font-bold text-sky-950 break-words">—</dd></div>
-                <div class="bg-amber-100 border border-amber-200 rounded-[8px] p-3"><dt class="text-amber-800 font-semibold text-xs mb-1">退房</dt><dd id="stay-check-out" class="font-bold text-amber-950 break-words">—</dd></div>
+                <div class="bg-sky-100 border border-[#8fc7e5] rounded-[8px] p-3"><dt class="text-sky-800 font-semibold text-xs mb-1">入住</dt><dd id="stay-check-in" class="font-bold text-sky-950 break-words">—</dd></div>
+                <div class="bg-[#ffeedc] border border-[#efbc8e] rounded-[8px] p-3"><dt class="text-[#8a4519] font-semibold text-xs mb-1">退房</dt><dd id="stay-check-out" class="font-bold text-[#5e2f14] break-words">—</dd></div>
             </dl>
             </div>
             <form method="dialog" class="dialog-actions"><button type="submit" class="ui-control ui-large bg-slate-100 px-4 font-semibold text-slate-700 hover:bg-slate-200">關閉</button></form>
@@ -218,7 +218,7 @@
             </fieldset>
             </div>
             <div class="dialog-actions">
-                <button id="cancel-trip-details" type="button" class="ui-control ui-large bg-slate-100 px-4">取消</button>
+                <button id="cancel-trip-details" type="button" class="ui-control ui-large dialog-button ui-action-edit">取消</button>
                 <button type="submit" class="ui-control ui-large bg-[#0284c7] text-white px-4">儲存</button>
             </div>
         </form>
@@ -268,8 +268,8 @@
                 <p id="place-error" role="alert" class="text-sm text-rose-600"></p>
             </div>
             <div class="dialog-actions">
-                <button id="delete-place" type="button" hidden class="ui-control ui-large bg-rose-50 px-3 font-semibold text-rose-700 hover:bg-rose-100">刪除</button>
-                <button type="button" id="cancel-place" class="ui-control ui-large bg-slate-100 px-3">取消</button>
+                <button id="delete-place" type="button" hidden class="ui-control ui-large dialog-button ui-action-delete">刪除</button>
+                <button type="button" id="cancel-place" class="ui-control ui-large dialog-button ui-action-edit">取消</button>
                 <button id="save-place" type="submit" class="ui-control ui-large bg-[#0284c7] px-3 text-white">儲存</button>
             </div>
         </form>
@@ -277,6 +277,7 @@
     <!-- JavaScript 邏輯 -->
     <script defer src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/l10n/zh-tw.js"></script>
+    <script defer src="./js/account.js"></script>
     <script defer src="./js/itinerary.js"></script>
 </body>
 </html>

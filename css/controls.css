@@ -5,6 +5,7 @@
     --control-small-height: 32px;
     --control-small-text: .75rem;
     --control-small-radius: 6px;
+    --dialog-caption-text: calc(6rem / 7);
 }
 
 :focus {
@@ -73,9 +74,34 @@
 }
 
 .ui-action-delete {
-    border-color: #fecdd3;
-    background: #fff1f2;
-    color: #be123c;
+    border-color: #be123c;
+    background: #be123c;
+    color: #fff;
+}
+.ui-action-delete:enabled:hover {
+    border-color: #9f1239;
+    background: #9f1239;
+}
+
+.ui-filter {
+    padding-inline: .75rem;
+    border: 0;
+    background: #f1f5f9;
+    color: #475569;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 150ms, color 150ms, box-shadow 150ms;
+}
+.ui-filter:enabled:hover { background: #e2e8f0; }
+.ui-filter:disabled { opacity: .5; cursor: default; }
+.ui-filter[aria-pressed="true"] {
+    background: #606d80;
+    color: #fff;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
+}
+.ui-filter:focus-visible {
+    outline: 2px solid #0369a1;
+    outline-offset: 2px;
 }
 
 dialog[open] {
@@ -91,6 +117,13 @@ dialog[open] {
     grid-template-rows: auto minmax(0, 1fr) auto;
     max-height: inherit;
     min-height: 0;
+}
+
+.dialog-layout h2 {
+    margin: 0;
+    color: #1e293b;
+    font-size: 1.125rem;
+    font-weight: 700;
 }
 
 .dialog-layout > :is(:first-child, .dialog-body, .dialog-actions) {
@@ -112,17 +145,6 @@ dialog[open] {
     overflow-y: auto;
     overscroll-behavior: contain;
     background: #f8fafc;
-}
-
-@media (pointer: coarse) and (width < 640px) {
-    dialog[open] {
-        height: 90vh;
-        height: 90dvh;
-    }
-
-    dialog[open] > .dialog-layout {
-        height: 100%;
-    }
 }
 
 #trip-workspace { position: relative; }
@@ -197,6 +219,7 @@ html:not([data-trip-preloaded]) #trip-workspace[aria-busy="true"] > #trip-loadin
 .dialog-actions > button {
     flex: 0 1 156px;
     min-inline-size: 0;
+    font-weight: 600;
 }
 
 .dialog-actions:not(:has(> button:not([hidden]) ~ button:not([hidden]))) > button:not([hidden]) {
@@ -213,8 +236,38 @@ select.ui-control,
     font-size: 14px;
 }
 
+@media (width >= 1024px) {
+    dialog,
+    dialog :is(h2, .text-xs, .text-sm, .text-base, .text-lg, .managed-accounts, .managed-accounts-pages):not(button, a.ui-control, i),
+    dialog :is(input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"]), select, textarea),
+    dialog #managed-account-password-hint {
+        font-size: 1rem;
+    }
+}
+
 @media (width < 1024px) {
+    :root {
+        --control-large-height: 45px;
+        --control-large-text: 1rem;
+    }
+
     input.ui-control {
         font-size: max(16px, 1rem);
     }
+    select.ui-control.ui-large { font-size: var(--control-text); }
+
+    dialog {
+        --control-small-text: var(--dialog-caption-text);
+        font-size: 1rem;
+    }
+
+    dialog :is(.text-sm, .text-base, .managed-accounts, .managed-accounts-pages, #managed-account-password-hint),
+    dialog :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+        font-size: 1rem;
+    }
+
+    dialog :is(.text-sm, .text-base) { line-height: 1.5; }
+    dialog .text-xs { font-size: var(--dialog-caption-text); line-height: 1.5; }
+    dialog :is(h2, .text-lg) { font-size: calc(9rem / 7); line-height: 1.4; }
+    dialog .account-text-button { font-size: var(--control-text, 1rem); }
 }

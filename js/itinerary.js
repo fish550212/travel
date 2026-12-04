@@ -17,6 +17,7 @@ const showTripExamples = true;
 const useBrowserStorage = !githubHosted && !useSheets && window.location?.hostname.endsWith('.github.io');
 let canEdit = false;
 let cloudRevision = 0, pendingSave = false, saving = false, syncReady = false, syncConflict = false;
+let itinerarySyncStatus = {text:'同步中', color:'text-sky-200', icon:'fa-cloud'};
 
 // 資料庫：包含景點與餐廳
 const baseItems = [
@@ -744,6 +745,28 @@ function reassignSchedulesByDate(departureDate, returnDate) {
     currentDay = selectedDate >= newStart && selectedDate <= Date.parse(returnDate + 'T00:00:00Z') ? newDay : 'day1';
 }
 
+function updateDayTabsShadow(tabs) {
+    const hiddenDays = tabs.scrollWidth - tabs.clientWidth - tabs.scrollLeft > 1;
+    tabs.classList.toggle('has-more-days', hiddenDays);
+}
+
+function sizeDayTabs(tabs) {
+    const availableWidth = tabs.clientWidth;
+    if (!availableWidth || !tabs.firstElementChild) return;
+    const gap = parseFloat(getComputedStyle(tabs).columnGap);
+    const minWidth = parseFloat(getComputedStyle(tabs.firstElementChild).minInlineSize);
+    const totalWidth = tabs.children.length * (minWidth + gap) - gap;
+    const overflows = totalWidth > availableWidth;
+    tabs.classList.toggle('has-overflow', overflows);
+    if (overflows) {
+        // Leave room for the gap and half of the next day after the last full tab.
+        const fullTabs = Math.max(0, Math.floor((availableWidth - minWidth / 2) / (minWidth + gap)));
+        const tabWidth = (availableWidth - fullTabs * gap) / (fullTabs + .5);
+        tabs.style.setProperty('--day-tab-width', tabWidth + 'px');
+    }
+    updateDayTabsShadow(tabs);
+}
+
 function renderTripDays() {
     const {departureDate, returnDate} = getTripDateRange();
     const range = departureDate + '/' + returnDate;
@@ -757,11 +780,13 @@ function renderTripDays() {
         const date = new Date(time);
         const label = date.toISOString().slice(5, 10).replace('-', '/');
         dayLabels[day] = label;
-        tabs.push(`<button type="button" id="tab-${day}" onclick="switchDay('${day}')" aria-label="${label} (${tripWeekday.format(date)})，第 ${index} 天" class="ui-control ui-large flex min-w-[4.25rem] shrink-0 flex-col items-center justify-center whitespace-nowrap px-3 font-bold transition focus-visible:outline-sky-700"><span class="text-s font-normal">${date.getUTCMonth() + 1}/${date.getUTCDate()}</span><span>第${index}天</span></button>`);
+        tabs.push(`<button type="button" id="tab-${day}" onclick="switchDay('${day}')" aria-label="${label} (${tripWeekday.format(date)})，第 ${index} 天" class="ui-control ui-large flex shrink-0 flex-col items-center justify-center whitespace-nowrap px-3 font-bold transition focus-visible:outline-sky-700"><span class="text-s font-semibold">${date.getUTCMonth() + 1}/${date.getUTCDate()}</span><span>第${index}天</span></button>`);
         options.push(`<option value="${day}">${label}</option>`);
     }
     if (!Object.hasOwn(dayLabels, currentDay)) currentDay = 'day1';
-    document.getElementById('trip-day-tabs').innerHTML = tabs.join('');
+    const dayTabs = document.getElementById('trip-day-tabs');
+    dayTabs.innerHTML = tabs.join('');
+    sizeDayTabs(dayTabs);
     document.getElementById('explore-day').innerHTML = options.join('');
     updateSelectedDay();
     renderedDateRange = range;
@@ -814,11 +839,22 @@ function renderTripDetails() {
 // 初始化 Firebase 與身分驗證
 
 function updateSyncStatus(text, color = 'text-sky-200', icon = 'fa-cloud') {
-    const el = document.getElementById('cloud-sync-status');
-    if (!el) return;
-    const showMessage = color === 'text-rose-300' || color === 'text-amber-300';
-    el.title = text;
-    el.innerHTML = `<i class="fa-solid ${icon} ${color}" aria-hidden="true"></i><span class="${showMessage ? '' : 'sr-only'}">${text}</span>`;
+    itinerarySyncStatus = {text,color,icon};
+    refreshItinerarySyncStatus();
+}
+
+function refreshItinerarySyncStatus() {
+    const status = typeof renderAccountSyncStatus === 'function' && document.getElementById('trip-sync-status');
+    if (status) {
+        status.hidden = !itinerarySyncStatus;
+        if (itinerarySyncStatus) renderAccountSyncStatus(status, itinerarySyncStatus);
+    }
+    const notice = document.getElementById('itinerary-sync-notice');
+    if (notice) {
+        const showNotice = !status && ['text-rose-300','text-amber-300'].includes(itinerarySyncStatus?.color);
+        notice.textContent = showNotice ? itinerarySyncStatus.text : '';
+        notice.hidden = !showNotice;
+    }
 }
 async function requestItinerary(options) {
     if (!githubHosted) {
@@ -837,7 +873,8 @@ async function requestItinerary(options) {
 }
 
 function showShareExpired() {
-    document.getElementById('cloud-sync-status').hidden = true;
+    itinerarySyncStatus = null;
+    refreshItinerarySyncStatus();
     document.getElementById('trip-header-summary').hidden = true;
     document.getElementById('open-stay').hidden = true;
     const message = document.getElementById('share-expired-message');
@@ -931,8 +968,13 @@ async function initFirebase() {
         }
         syncReady = true;
         renderInitialTrip(workspace);
+        if (tripId && canEdit && window.location.hash === '#new-trip') {
+            history.replaceState(history.state, '', window.location.pathname + window.location.search);
+            openTripDetails('title');
+            detailsForm.elements.namedItem('tripTitle').select();
+        }
         if (pendingSave) await saveCloudData();
-        else updateSyncStatus('\u96f2\u7aef\u5df2\u540c\u6b65', 'text-emerald-300');
+        else updateSyncStatus('已同步', 'text-emerald-300');
     } catch (error) {
         workspace.removeAttribute('aria-busy');
         if (error.message === 'Share unavailable') showShareExpired();
@@ -966,7 +1008,7 @@ async function saveCloudData() {
             if (!r.ok) throw Error('Save failed');
             cloudRevision = (await r.json()).revision;
         }
-        updateSyncStatus('\u96f2\u7aef\u5df2\u540c\u6b65', 'text-emerald-300');
+        updateSyncStatus('已同步', 'text-emerald-300');
     } catch (error) {
         syncConflict = error.message === 'conflict';
         pendingSave = true;
@@ -987,7 +1029,7 @@ setInterval(async () => {
             if (data.tripData) tripData = data.tripData;
             renderAll();
         }
-        updateSyncStatus('\u96f2\u7aef\u5df2\u540c\u6b65', 'text-emerald-300');
+        updateSyncStatus('已同步', 'text-emerald-300');
     } catch (error) {
         if (error.message === 'Share unavailable' || error.message === 'Trip unavailable') {
             syncReady = canEdit = false;
@@ -1486,7 +1528,7 @@ function renderItinerary(animateEditMode = false) {
                         ${item.highlight ? `<p class="text-xs text-rose-600 font-bold bg-rose-50 px-2.5 py-1 rounded-md border border-rose-200 w-fit"><i class="fa-solid fa-clock mr-1"></i>${item.highlight}</p>` : ''}
                     </div>
                 </div>
-                ${canChange && isEditing ? `<button type="button" onclick="removeFromSchedule('${id}', '${day}')" class="ui-control ui-large ui-square absolute right-3 top-1/2 -translate-y-1/2 grid place-items-center hover:brightness-95 focus-visible:outline-rose-700" aria-label="從當日行程移除" title="從當日行程移除"><span class="stop-action-icon ui-action-delete" aria-hidden="true"><i class="fa-solid fa-trash-can"></i></span></button>` : ''}
+                ${canChange && isEditing ? `<button type="button" onclick="removeFromSchedule('${id}', '${day}')" class="ui-control ui-large ui-square ui-action-delete absolute right-3 top-1/2 -translate-y-1/2 grid place-items-center border focus-visible:outline-rose-700" aria-label="從當日行程移除" title="從當日行程移除"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>` : ''}
             </div>
             <p data-stop-copy data-note-preview ${currentNote ? '' : 'hidden'} class="mt-1.5 ${actionPadding} ${canChange && isEditing ? 'pl-8' : ''} whitespace-pre-wrap break-words text-sm text-slate-600">${escapeHtml(currentNote)}</p>
             ${canChange && !isEditing ? `<details class="stop-editor text-slate-700">
@@ -1498,8 +1540,8 @@ function renderItinerary(animateEditMode = false) {
                     </select>` : ''}
                     <p data-stop-note-warning role="alert" hidden class="text-sm text-amber-800">備註或日期有未儲存的變更，請先儲存或取消。</p>
                     <div class="flex justify-end gap-2">
-                        <button data-cancel-stop-note type="button" class="ui-control ui-large flex-1 max-w-[156px] bg-slate-100 px-3 hover:bg-slate-200">取消</button>
-                        <button type="submit" class="ui-control ui-large flex-1 max-w-[156px] bg-[#0284c7] px-3 text-white hover:bg-[#0369a1]">儲存</button>
+                        <button data-cancel-stop-note type="button" class="ui-control ui-large flex-1 max-w-[156px] ui-action-edit border px-3 font-semibold hover:bg-slate-200">取消</button>
+                        <button type="submit" class="ui-control ui-large flex-1 max-w-[156px] bg-[#0284c7] px-3 font-semibold text-white hover:bg-[#0369a1]">儲存</button>
                     </div>
                 </form>
             </details>` : ''}
@@ -1704,15 +1746,9 @@ function renderItems(dataToRender) {
 
 function filterItems(type) {
     currentFilter = type;
-    document.querySelectorAll('.filter-btn').forEach(btn => {
-        btn.classList.remove("bg-[#606d80]", "bg-slate-100", "text-white", "text-slate-500", "text-slate-600", "hover:text-slate-800", "hover:bg-slate-200", "shadow-xs", "shadow-sm");
-    btn.classList.add("bg-slate-100", "hover:bg-slate-200", "text-slate-600");
+    document.querySelectorAll('.filter-btn').forEach(button => {
+        button.setAttribute('aria-pressed', String(button.id === `filter-${type}`));
     });
-    const activeBtn = document.getElementById(`filter-${type}`);
-    if (activeBtn) {
-        activeBtn.classList.remove("bg-[#606d80]", "bg-slate-100", "text-white", "text-slate-500", "text-slate-600", "hover:text-slate-800", "hover:bg-slate-200", "shadow-xs", "shadow-sm");
-    activeBtn.classList.add("bg-[#606d80]", "text-white", "shadow-sm");
-    }
     applyFilterAndSearch();
 }
 
@@ -1741,8 +1777,15 @@ for (const type of ['all', 'attraction', 'restaurant']) {
 document.getElementById('nav-itinerary').addEventListener('click', event => switchTripView(event, 'itinerary'));
 document.getElementById('nav-places').addEventListener('click', event => switchTripView(event, 'places'));
 document.getElementById('cancel-place').addEventListener('click', () => document.getElementById('place-dialog').close());
+document.getElementById('trip-day-tabs').addEventListener('scroll', event => updateDayTabsShadow(event.currentTarget));
 
 window.addEventListener('DOMContentLoaded', initFirebase, {once:true});
+if (!githubHosted && !localPreview && !useSheets && typeof mountItineraryAccount === 'function') {
+    const reportAccountError = message => updateSyncStatus(message, 'text-rose-300', 'fa-circle-exclamation');
+    void mountItineraryAccount(reportAccountError)
+        .then(refreshItinerarySyncStatus)
+        .catch(() => reportAccountError('暫時無法載入帳戶。'));
+}
 window.onload = function() {
     const header = document.querySelector('.page-header');
     const placesPane = document.getElementById('trip-places');
@@ -1750,6 +1793,7 @@ window.onload = function() {
     const placesMarker = document.getElementById('places-sticky-marker');
     const dateMarker = document.getElementById('trip-date-marker');
     const dateRow = document.getElementById('trip-date-row');
+    const dayTabs = document.getElementById('trip-day-tabs');
     let stickyObserver;
     const updateStickyOffsets = () => {
         const height = header.offsetHeight;
@@ -1767,5 +1811,8 @@ window.onload = function() {
         stickyObserver.observe(dateMarker);
     };
     updateStickyOffsets();
-    if (typeof ResizeObserver === 'function') new ResizeObserver(updateStickyOffsets).observe(header);
+    if (typeof ResizeObserver === 'function') {
+        new ResizeObserver(updateStickyOffsets).observe(header);
+        new ResizeObserver(() => sizeDayTabs(dayTabs)).observe(dayTabs);
+    }
 };
