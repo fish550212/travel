@@ -82,17 +82,11 @@
     cursor: pointer;
 }
 .dialog-button.ui-action-edit {
-    border-color: #d2dae3;
+    border-color: #acc8d8;
+    background-color: #fff;
 }
 .dialog-button.ui-action-edit:enabled:hover {
     background: #e2e8f0;
-}
-.remove-dialog .dialog-actions > .dialog-button.ui-action-edit {
-    background-color: #f4f8fa;
-    color: rgb(77 106 123);
-}
-.remove-dialog .dialog-actions > .dialog-button.ui-action-edit:enabled:hover {
-    background-color: #e2e8f0;
 }
 .dialog-button.ui-action-revoke {
     background-color: #fff1f2;

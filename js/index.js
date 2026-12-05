@@ -404,7 +404,7 @@ async function openTripSharing(trip) {
     sharingTrip = trip;
     sharingTrip.token = null;
     shareForm.reset();
-    document.getElementById('share-title').textContent = trip.canManage ? '行程權限與分享' : '分享網址';
+    document.getElementById('share-title').textContent = trip.canManage ? '旅程權限與分享' : '分享網址';
     shareVisibility.value = trip.visibility;
     shareStatus.textContent = '';
     visibilityStatus.textContent = '';
@@ -445,7 +445,7 @@ function renderTripCard(trip, canManage = false, showAccess = false) {
     settings.addEventListener('click', () => {
         selectedTripSettings = {trip,entry,button:settings};
         tripSettingsTitle.textContent = trip.title;
-        tripSettingsShare.textContent = canManage ? '行程權限與分享' : '分享網址';
+        tripSettingsShare.textContent = canManage ? '旅程權限與分享' : '分享網址';
         tripSettingsCopy.hidden = tripSettingsDelete.hidden = !canManage;
         tripSettingsDialog.showModal();
     });

@@ -53,7 +53,7 @@
                         </div>
                     </div>
                     <div class="dialog-actions">
-                        <button id="account-menu-close" class="ui-control ui-large dialog-button ui-action-edit" type="button" hidden>關閉</button>
+                        <button id="account-menu-close" class="ui-control ui-large dialog-button ui-action-edit dialog-close" type="button" hidden>關閉</button>
                     </div>
                 </div>
             </dialog>
@@ -89,12 +89,12 @@
         <div class="dialog-layout">
             <h2 id="trip-settings-title" tabindex="-1" autofocus></h2>
             <div class="dialog-body trip-settings-options">
-                <button id="trip-settings-share" class="ui-control ui-large dialog-button ui-action-edit" type="button">行程權限與分享</button>
+                <button id="trip-settings-share" class="ui-control ui-large dialog-button ui-action-edit" type="button">旅程權限與分享</button>
                 <button id="trip-settings-copy" class="ui-control ui-large dialog-button ui-action-edit" type="button">複製旅程</button>
                 <button id="trip-settings-delete" class="ui-control ui-large dialog-button ui-action-edit" type="button">刪除旅程</button>
             </div>
             <div class="dialog-actions">
-                <button id="trip-settings-close" class="ui-control ui-large dialog-button ui-action-edit" type="button">關閉</button>
+                <button id="trip-settings-close" class="ui-control ui-large dialog-button ui-action-edit dialog-close" type="button">關閉</button>
             </div>
         </div>
     </dialog>
@@ -175,7 +175,7 @@
                     <span id="managed-accounts-page" aria-live="polite"></span>
                     <button id="managed-accounts-next" class="ui-control ui-small ui-filter" type="button" disabled>下一頁</button>
                 </nav>
-                <button class="ui-control ui-large dialog-button ui-action-edit" type="button" data-close>關閉</button>
+                <button class="ui-control ui-large dialog-button ui-action-edit dialog-close" type="button" data-close>關閉</button>
             </div>
         </div>
     </dialog>
@@ -231,7 +231,7 @@
     </dialog>
     <dialog id="share-dialog" class="remove-dialog" aria-labelledby="share-title">
         <form id="share-form" class="dialog-layout">
-            <h2 id="share-title">行程權限與分享</h2>
+            <h2 id="share-title">旅程權限與分享</h2>
             <div class="dialog-body account-fields">
                 <p id="visibility-status" class="dialog-status" role="status"></p>
                 <label id="share-visibility-field">行程隱私設定
@@ -254,7 +254,7 @@
                 </div>
             </div>
             <div class="dialog-actions">
-                <button class="ui-control ui-large ui-action-edit dialog-button" type="button" data-close>關閉</button>
+                <button class="ui-control ui-large ui-action-edit dialog-button dialog-close" type="button" data-close>關閉</button>
                 <button class="ui-control ui-large ui-action-revoke dialog-button" name="action" value="revoke" formnovalidate hidden>撤銷分享</button>
                 <button class="ui-control ui-large dialog-button dialog-button-primary" name="action" value="generate" formnovalidate hidden>建立分享網址</button>
             </div>

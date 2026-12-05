@@ -258,12 +258,13 @@ html:not([data-trip-preloaded]) #trip-workspace[aria-busy="true"] > #trip-loadin
     font-weight: 600;
 }
 
-.dialog-actions:not(:has(> button:not([hidden]) ~ button:not([hidden]))) > button:not([hidden]) {
+.dialog-actions:not(:has(> button:not([hidden]) ~ button:not([hidden]))) > button:not([hidden]):is(.dialog-close, :not(.ui-action-edit)) {
+    border-color: transparent;
     background-color: #0284c7;
     color: #fff;
 }
 
-.dialog-actions:not(:has(> button:not([hidden]) ~ button:not([hidden]))) > button:not([hidden]):enabled:hover {
+.dialog-actions:not(:has(> button:not([hidden]) ~ button:not([hidden]))) > button:not([hidden]):is(.dialog-close, :not(.ui-action-edit)):enabled:hover {
     background-color: #0369a1;
 }
 
