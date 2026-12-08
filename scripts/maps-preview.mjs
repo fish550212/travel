@@ -1,12 +1,16 @@
 const googleHost = /^(?:(?:www|maps)\.)?google\.(?:com(?:\.tw)?|tw)$/;
 const taiwanAddress = /(?:[0-9]{3,6}\s*)?(?:臺灣|台灣)?\s*[\p{Script=Han}]{2,3}[縣市]\s*[\p{Script=Han}]{1,3}?[鄉鎮市區].*/u;
+const maxMapUrlLength = 2000;
 
 function validate(value) {
   const url = new URL(value);
   const short = url.hostname === 'maps.app.goo.gl' ||
+    url.hostname === 'share.google' ||
+    (url.hostname === 'www.google.com' && url.pathname === '/share.google') ||
     (url.hostname === 'goo.gl' && url.pathname.startsWith('/maps/'));
   const maps = googleHost.test(url.hostname) &&
-    (/^\/maps(?:\/|$)/.test(url.pathname) || url.hostname.startsWith('maps.'));
+    (/^\/maps(?:\/|$)/.test(url.pathname) || url.hostname.startsWith('maps.') ||
+      (url.pathname === '/search' && url.searchParams.has('kgmid')));
   if (url.protocol !== 'https:' || url.port || url.username || url.password || (!short && !maps)) {
     throw new Error('invalid_map_url');
   }
@@ -47,6 +51,20 @@ async function readText(body, limit, stopAt = '') {
   }
 }
 
+function weeklyHours(rows) {
+  if (!Array.isArray(rows)) return '';
+  const days = new Map();
+  const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
+  for (const row of rows) {
+    const day = row?.[1];
+    if (!Number.isInteger(day) || day < 1 || day > 7 || !Array.isArray(row[3])) continue;
+    const periods = row[3].map(period => period?.[0]).filter(text =>
+      typeof text === 'string' && text.trim() && text.length <= 80);
+    if (periods.length) days.set(day, '週' + weekdays[day - 1] + ' ' + periods.join('、'));
+  }
+  return days.size === 7 ? weekdays.map((_, index) => days.get(index + 1)).join('\n') : '';
+}
+
 async function placeDetails(html, url, fetchPage, options) {
   const preload = html.match(/<link\s+href="(\/maps\/preview\/place\?[^"]+)"/i)?.[1];
   if (!preload) return {};
@@ -66,7 +84,8 @@ async function placeDetails(html, url, fetchPage, options) {
     return {
       name:place[11],
       location:typeof location === 'string' ? location : '',
-      type:categories.length ? (restaurant ? 'restaurant' : 'attraction') : ''
+      type:categories.length ? (restaurant ? 'restaurant' : 'attraction') : '',
+      hours:weeklyHours(place[203]?.[0])
     };
   } catch {
     return {};
@@ -75,9 +94,11 @@ async function placeDetails(html, url, fetchPage, options) {
 
 export async function previewMap(value, fetchPage = fetch) {
   let {url, short} = validate(value);
+  const wasShort = short;
   const signal = AbortSignal.timeout(8000);
   const options = {redirect:'manual', signal, headers:{'Accept-Language':'zh-TW,zh;q=0.9'}};
   let html = '';
+  let resolvedMapUrl;
   for (let redirects = 0; redirects <= 5; redirects++) {
     try {
       const response = await fetchPage(url, options);
@@ -88,6 +109,7 @@ export async function previewMap(value, fetchPage = fetch) {
         ({url, short} = validate(new URL(location, url)));
         continue;
       }
+      if (wasShort && !short && response.ok && url.href.length <= maxMapUrlLength) resolvedMapUrl = url.href;
       if (!short && response.ok && response.body && response.headers.get('content-type')?.includes('text/html')) {
         html = await readText(response.body, 128000, '</head>');
       } else {
@@ -113,5 +135,21 @@ export async function previewMap(value, fetchPage = fetch) {
     addressInLabel?.[0] || '';
   const nameFromLabel = addressInLabel ? label.slice(0, addressInLabel.index).replace(/[\s,，]+$/, '') : label;
   const name = details.name || (/^(?:Google Maps|Google 地圖)$/i.test(titleName) ? nameFromLabel : titleName || nameFromLabel);
-  return {name:name.slice(0, 100), location:address.slice(0, 300), ...(details.type ? {type:details.type} : {})};
+  return {
+    name:name.slice(0, 100), location:address.slice(0, 300),
+    ...(resolvedMapUrl ? {resolvedMapUrl} : {}),
+    ...(details.type ? {type:details.type} : {}),
+    ...(details.hours ? {hours:details.hours} : {})
+  };
+}
+
+export async function mapsPreviewResponse(url) {
+  const mapUrl = url.searchParams.get('url');
+  const headers = {'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store'};
+  try {
+    if (!mapUrl || mapUrl.length > maxMapUrlLength) throw new Error('invalid_map_url');
+    return new Response(JSON.stringify(await previewMap(mapUrl)), {headers});
+  } catch {
+    return new Response(JSON.stringify({error:'invalid_map_url'}), {status:400, headers});
+  }
 }

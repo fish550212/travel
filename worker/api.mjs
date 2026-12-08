@@ -689,13 +689,22 @@ async function handleTripRequest(request, env, url, origin, github, includeExamp
     const value = data.tripData[day];
     const ids = Array.isArray(value) ? value : value?.ids;
     const notes = Array.isArray(value) ? {} : value?.notes;
+    const reminders = value?.reminders;
     if (!Array.isArray(ids) || ids.length > 100 || ids.some(id => typeof id !== 'string' || id.length > 100) || !notes || typeof notes !== 'object' || Array.isArray(notes)) return json({error:'Invalid schedule'}, 400);
+    if (reminders !== undefined && (!reminders || typeof reminders !== 'object' || Array.isArray(reminders))) return json({error:'Invalid reminders'}, 400);
     const safeNotes = Object.create(null);
+    const safeReminders = Object.create(null);
     for (const id of ids) {
       if (notes[id] !== undefined && (typeof notes[id] !== 'string' || notes[id].length > 5000)) return json({error:'Invalid note'}, 400);
       if (notes[id] !== undefined) safeNotes[id] = notes[id];
+      if (reminders && Object.hasOwn(reminders, id)) {
+        const reminder = reminders[id];
+        if (typeof reminder !== 'string' || reminder.length > 300) return json({error:'Invalid stop reminder'}, 400);
+        safeReminders[id] = reminder;
+      }
     }
     clean[day] = {ids: [...new Set(ids)], notes:safeNotes};
+    if (Object.keys(safeReminders).length) clean[day].reminders = safeReminders;
   }
   const payload = JSON.stringify(clean);
   const result = await env.DB.prepare(`UPDATE itineraries SET payload = json_set(?, '$.share', json_extract(payload, '$.share'),

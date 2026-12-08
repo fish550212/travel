@@ -73,6 +73,7 @@ dialog legend { color: rgb(71 85 105 / var(--tw-text-opacity, 1)); }
 
 .place-required-label { display: inline-flex; align-items: baseline; gap: .2rem; }
 .place-required-label > span { color: #be123c; }
+#place-edit-fields .ui-field::placeholder { color: #6b7b90; }
 #place-info-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #edit-itinerary:enabled:hover { color: #075985; }
 #edit-itinerary[aria-pressed="true"] { background-color: #0284c7; color: #fff; }
@@ -212,6 +213,20 @@ body > .reorder-lifted {
 #trip-reminders[data-resizing] {
     overflow: hidden;
 }
+.place-map-input { position: relative; }
+.place-map-input > .ui-field {
+    inline-size: 100%;
+    padding-inline-end: calc(var(--control-small-height) + .5rem);
+}
+#lookup-place-map {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: .25rem;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+}
+.place-map-search-hint { display: none; }
 @media (width >= 1024px) {
     #trip-date-row .ui-control { block-size: var(--day-tab-height); }
     #trip-day-tabs { --day-tab-gap: 8px; }
@@ -222,6 +237,9 @@ body > .reorder-lifted {
     .trip-pane-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 }
 @media (width < 1024px) {
+    #place-form[data-mode="create"] :is(#lookup-place-map, .place-map-retry-hint) { display: none; }
+    #place-form[data-mode="create"] .place-map-input > .ui-field { padding-inline-end: .75rem; }
+    #place-form[data-mode="create"] .place-map-search-hint { display: inline; }
     dialog[id] {
         width: 90vw;
         max-width: none;

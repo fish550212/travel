@@ -164,7 +164,7 @@ let items = showTripExamples ? [...baseItems] : [];
 const escapeHtml = value => String(value || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function displayItem(item) {
     if (!item.id.startsWith('custom-')) return item;
-    return {...item, name:escapeHtml(item.name), tag:escapeHtml(item.tag), location:escapeHtml(item.location), highlight:escapeHtml(item.highlight), desc:escapeHtml(item.desc).replace(/\n/g, '<br>'), mapUrl:escapeHtml(item.mapUrl)};
+    return {...item, name:escapeHtml(item.name), tag:escapeHtml(item.tag), location:escapeHtml(item.location), desc:escapeHtml(item.desc).replace(/\n/g, '<br>'), mapUrl:escapeHtml(item.mapUrl)};
 }
 function rebuildItems() {
     const deleted = new Set(tripData.deletedItemIds || []);
@@ -207,6 +207,7 @@ const placeRegion = placeForm.elements.namedItem('tag');
 const placeMapUrl = placeForm.elements.namedItem('mapUrl');
 const placeType = placeForm.elements.namedItem('type');
 const placeMapStatus = document.getElementById('place-map-status');
+const mobilePlaceForm = window.matchMedia?.('(width < 1024px)');
 let placeLookupTimer;
 let placeLookupVersion = 0;
 let placeTypeChanged = false;
@@ -225,42 +226,75 @@ placeAddress.addEventListener('input', updatePlaceRegion);
 placeMapUrl.addEventListener('input', () => {
     updatePlaceRegion();
     clearTimeout(placeLookupTimer);
-    const version = ++placeLookupVersion;
+    placeLookupVersion++;
     showPlaceMapStatus('');
+    if (!editingPlaceId && placeMapUrl.value.trim()) {
+        placeLookupTimer = setTimeout(() => lookupPlaceMap(false), 350);
+    }
+});
+document.getElementById('lookup-place-map').addEventListener('click', () => lookupPlaceMap(true));
+placeMapUrl.addEventListener('keydown', event => {
+    if (!mobilePlaceForm?.matches || editingPlaceId || event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    if (!event.repeat) return lookupPlaceMap(true);
+});
+
+function updatePlaceMapKeyboard() {
+    const canSearch = mobilePlaceForm?.matches && !editingPlaceId;
+    placeMapUrl.placeholder = canSearch ? '查詢 Google 地圖網址' : '輸入 Google 地圖網址';
+    if (canSearch) placeMapUrl.setAttribute('enterkeyhint', 'search');
+    else placeMapUrl.removeAttribute('enterkeyhint');
+}
+mobilePlaceForm?.addEventListener('change', updatePlaceMapKeyboard);
+
+async function lookupPlaceMap(manual) {
+    clearTimeout(placeLookupTimer);
+    const version = ++placeLookupVersion;
+    const dialog = document.getElementById('place-dialog');
+    if (!dialog.open || !canEdit || document.getElementById('place-edit-fields').disabled) return;
     const value = placeMapUrl.value.trim();
-    if (useSheets || githubHosted || localPreview || editingPlaceId || !canEdit) return;
     let url;
-    try { url = new URL(value); } catch { return; }
-    if (url.protocol !== 'https:' ||
-        !/^(?:maps\.app\.goo\.gl|goo\.gl|(?:(?:www|maps)\.)?google\.(?:com(?:\.tw)?|tw))$/.test(url.hostname)) return;
+    try { url = new URL(value); } catch {}
+    if (url?.protocol !== 'https:' ||
+        !/^(?:share\.google|maps\.app\.goo\.gl|goo\.gl|(?:(?:www|maps)\.)?google\.(?:com(?:\.tw)?|tw))$/.test(url.hostname)) {
+        if (manual) {
+            showPlaceMapStatus('請輸入有效的 Google 地圖網址。');
+            placeMapUrl.focus();
+        }
+        return;
+    }
+    if (useSheets || githubHosted || localPreview || useBrowserStorage) {
+        if (manual) showPlaceMapStatus('目前無法查詢 Google 地圖，可以手動填寫。');
+        return;
+    }
     showPlaceMapStatus('正在查詢 Google 地圖…');
-    placeLookupTimer = setTimeout(async () => {
-        const current = () => version === placeLookupVersion &&
-            document.getElementById('place-dialog').open && placeMapUrl.value.trim() === value;
-        try {
-            const response = await fetch('/api/maps-preview?url=' + encodeURIComponent(value));
-            if (!response.ok) throw new Error('Lookup unavailable');
-            const {name, location, type} = await response.json();
-            if (!current()) return;
-            const placeName = placeForm.elements.namedItem('name');
-            let filled = 0;
-            if (!placeTypeChanged && ['attraction','restaurant'].includes(type)) {
-                placeType.value = type;
+    const current = () => version === placeLookupVersion && dialog.open && placeMapUrl.value.trim() === value;
+    try {
+        const response = await fetch('/api/maps-preview?url=' + encodeURIComponent(value));
+        if (!response.ok) throw new Error('Lookup unavailable');
+        const {name, location, type, hours, resolvedMapUrl} = await response.json();
+        if (!current()) return;
+        const placeName = placeForm.elements.namedItem('name');
+        let filled = 0;
+        if (!editingPlaceId && !placeTypeChanged && ['attraction','restaurant'].includes(type)) {
+            placeType.value = type;
+            filled++;
+        }
+        const placeDescription = placeForm.elements.namedItem('desc');
+        for (const [field, text] of [[placeName, name], [placeAddress, location], [placeDescription, hours]]) {
+            if (!field.value.trim() && typeof text === 'string' && text.trim()) {
+                field.value = text;
                 filled++;
             }
-            for (const [field, text] of [[placeName, name], [placeAddress, location]]) {
-                if (!field.value.trim() && typeof text === 'string' && text.trim()) {
-                    field.value = text;
-                    filled++;
-                }
-            }
-            updatePlaceRegion();
-            showPlaceMapStatus(filled ? '已帶入可用資料，請核對後儲存。' : '沒有可帶入的資料，可以手動填寫。');
-        } catch {
-            if (current()) showPlaceMapStatus('暫時無法查詢 Google 地圖，可以手動填寫。');
         }
-    }, 350);
-});
+        if (resolvedMapUrl) placeMapUrl.value = resolvedMapUrl;
+        updatePlaceRegion();
+        if (resolvedMapUrl) showPlaceMapStatus(filled ? '已展開地圖網址並帶入可用資料，請核對後儲存。' : '已展開地圖網址。');
+        else showPlaceMapStatus(filled ? '已帶入可用資料，請核對後儲存。' : '沒有可帶入的資料，可以手動填寫。');
+    } catch {
+        if (current()) showPlaceMapStatus('暫時無法查詢 Google 地圖，可以手動填寫。');
+    }
+}
 
 function placeMapFromAddress(name, address) {
     return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(name + ' ' + address);
@@ -273,6 +307,8 @@ function openPlaceForm(id = null) {
     editingPlaceId = place ? place.id : null;
     const form = document.getElementById('place-form');
     form.reset();
+    form.setAttribute('data-mode', place ? 'edit' : 'create');
+    updatePlaceMapKeyboard();
     placeTypeChanged = false;
     clearTimeout(placeLookupTimer);
     placeLookupVersion++;
@@ -286,7 +322,7 @@ function openPlaceForm(id = null) {
     saveButton.hidden = saveButton.disabled = !!builtIn;
     document.getElementById('delete-place').hidden = !place;
     if (place && !builtIn) {
-        for (const key of ['type','name','tag','location','desc','highlight','mapUrl']) {
+        for (const key of ['type','name','tag','location','desc','mapUrl']) {
             form.elements.namedItem(key).value = place[key] || '';
         }
         if (place.location && place.mapUrl === placeMapFromAddress(place.name, place.location)) {
@@ -343,7 +379,8 @@ document.getElementById('delete-place').addEventListener('click', () => {
     for (const day of savedScheduleDays()) {
         const schedule = getSchedule(day);
         const notes = {...schedule.notes}; delete notes[id];
-        tripData[day] = {ids:schedule.ids.filter(value => value !== id), notes};
+        const reminders = {...schedule.reminders}; delete reminders[id];
+        tripData[day] = {ids:schedule.ids.filter(value => value !== id), notes, reminders};
     }
     saveCloudData(); renderAll();
     dialog.close();
@@ -366,9 +403,6 @@ function openPlaceInfo(id) {
     area.hidden = !place.tag;
     document.getElementById('place-info-address-text').textContent = place.location || '';
     document.getElementById('place-info-address').hidden = !place.location;
-    const highlight = document.getElementById('place-info-highlight');
-    highlight.textContent = place.highlight || '';
-    highlight.hidden = !place.highlight;
     const description = document.getElementById('place-info-description');
     description.innerHTML = displayItem(place).desc || '';
     description.hidden = !place.desc;
@@ -553,6 +587,29 @@ let reminderAnimation;
 function fitReminder() {
     if (reminderToggle.getAttribute('aria-expanded') === 'true') return;
     fitCollapsedText(reminderLine, reminderText, reminderToggle, Array.from(reminderContent), 44);
+}
+
+function stopReminder(schedule, item) {
+    return schedule.reminders?.[item.id] ?? item.highlight ?? '';
+}
+
+function renderDayReminders() {
+    const schedule = getSchedule(currentDay);
+    const entries = [];
+    for (const id of schedule.ids) {
+        const item = items.find(place => place.id === id);
+        if (!item) continue;
+        const reminder = stopReminder(schedule, item);
+        if (reminder.trim()) entries.push(`
+            <li class="flex min-w-0 items-start gap-2 rounded-md bg-rose-50 px-2.5 py-1.5 text-[14px] leading-5">
+                <i class="fa-solid fa-clock mt-1 shrink-0 text-xs text-rose-600" aria-hidden="true"></i>
+                <div class="min-w-0 break-words"><span class="font-semibold text-slate-800">${escapeHtml(item.name)}</span>
+                    <span class="text-rose-700">${escapeHtml(reminder)}</span></div>
+            </li>`);
+    }
+    document.getElementById('day-reminders').hidden = entries.length === 0;
+    document.getElementById('day-reminders-title').textContent = (dayLabels[currentDay] ?? '') + ' 行程提醒';
+    document.getElementById('day-reminders-list').innerHTML = entries.join('');
 }
 
 if (typeof ResizeObserver === 'function') new ResizeObserver(fitReminder).observe(reminderLine);
@@ -1248,9 +1305,9 @@ function savedScheduleDays() {
     return Object.keys(tripData).filter(isScheduleKey);
 }
 
-function updateSchedule(day, newIds, newNotes) {
+function updateSchedule(day, newIds, newNotes, reminders = getSchedule(day).reminders) {
     if (!syncReady || syncConflict || !canEdit) return;
-    tripData[day] = { ids: newIds, notes: newNotes };
+    tripData[day] = { ids: newIds, notes: newNotes, reminders };
     saveCloudData();
     renderAll();
 }
@@ -1288,7 +1345,9 @@ function removeFromSchedule(itemId, day) {
     let ids = dayObj.ids.filter(id => id !== itemId);
     let notes = { ...dayObj.notes };
     delete notes[itemId];
-    updateSchedule(day, ids, notes);
+    const reminders = {...dayObj.reminders};
+    delete reminders[itemId];
+    updateSchedule(day, ids, notes, reminders);
 }
 
 // 更新項目備註
@@ -1297,12 +1356,14 @@ function noteArrival(note) {
     return time ? time[1].padStart(2, '0') + ':' + time[2] : '';
 }
 
-function updateItemNote(itemId, day, noteText, input) {
+function updateItemNote(itemId, day, noteText, input, reminderText) {
     if (!syncReady || syncConflict || !canEdit || !getSchedule(day).ids.includes(itemId)) return;
     let dayObj = getSchedule(day);
     let ids = [...dayObj.ids];
     let notes = { ...dayObj.notes, [itemId]: noteText };
-    tripData[day] = { ids, notes };
+    const reminders = {...dayObj.reminders};
+    if (reminderText !== undefined) reminders[itemId] = reminderText;
+    tripData[day] = { ids, notes, reminders };
     const card = input?.closest('article');
     if (card) {
         const preview = card.querySelector('[data-note-preview]');
@@ -1311,7 +1372,13 @@ function updateItemNote(itemId, day, noteText, input) {
         const badge = card.querySelector('[data-stop-time]');
         badge.textContent = noteArrival(noteText);
         badge.hidden = !badge.textContent;
+        if (reminderText !== undefined) {
+            const reminder = card.querySelector('[data-stop-reminder-preview]');
+            reminder.querySelector('span').textContent = reminderText;
+            reminder.hidden = !reminderText;
+        }
     }
+    if (reminderText !== undefined && day === currentDay) renderDayReminders();
     saveCloudData();
 }
 
@@ -1327,7 +1394,7 @@ function moveItem(index, direction, day) {
     updateSchedule(day, ids, dayObj.notes);
 }
 
-function moveToDay(id, from, to, updatedNote) {
+function moveToDay(id, from, to, updatedNote, updatedReminder) {
     if (!syncReady || syncConflict || !canEdit || !Object.hasOwn(dayLabels, to) || from === to) return;
     const source = getSchedule(from);
     const destination = getSchedule(to);
@@ -1335,10 +1402,15 @@ function moveToDay(id, from, to, updatedNote) {
     const notes = {...source.notes};
     const note = updatedNote ?? notes[id];
     delete notes[id];
-    tripData[from] = {ids: source.ids.filter(value => value !== id), notes};
+    const reminders = {...source.reminders};
+    const reminder = updatedReminder ?? reminders[id];
+    delete reminders[id];
+    tripData[from] = {ids: source.ids.filter(value => value !== id), notes, reminders};
     const nextNotes = {...destination.notes};
     if (note !== undefined) nextNotes[id] = note;
-    updateSchedule(to, [...destination.ids, id], nextNotes);
+    const nextReminders = {...destination.reminders};
+    if (reminder !== undefined) nextReminders[id] = reminder;
+    updateSchedule(to, [...destination.ids, id], nextNotes, nextReminders);
 }
 
 // 重置所有行程
@@ -1491,8 +1563,9 @@ let stopNoteLeaveWarningActive = false;
 
 function hasUnsavedStopNote(editor) {
     const note = editor.querySelector('[data-stop-note]');
+    const reminder = editor.querySelector('[data-stop-reminder]');
     const destination = editor.querySelector('[data-stop-day]');
-    return note.value !== note.defaultValue || Boolean(destination?.value);
+    return note.value !== note.defaultValue || reminder.value !== reminder.defaultValue || Boolean(destination?.value);
 }
 
 function warnBeforeLeavingStopNote(event) {
@@ -1526,6 +1599,7 @@ window.addEventListener('click', handleOutsideStopEditor, true);
 window.addEventListener('focusin', handleOutsideStopEditor);
 
 function renderItinerary(animateEditMode = false) {
+    renderDayReminders();
     const container = document.getElementById('itinerary-list');
     const dayObj = getSchedule(currentDay);
     const scheduleIds = dayObj.ids;
@@ -1552,6 +1626,7 @@ function renderItinerary(animateEditMode = false) {
         const item = displayItem(rawItem);
         const isRestaurant = item.type === 'restaurant';
         const currentNote = notes[id] || '';
+        const currentReminder = stopReminder(dayObj, rawItem);
         const arrivalTime = noteArrival(currentNote);
         const canChange = syncReady && canEdit && !syncConflict;
         const day = currentDay;
@@ -1581,7 +1656,7 @@ function renderItinerary(animateEditMode = false) {
                             ${item.tag ? `<span class="text-xs text-slate-600 font-medium">${item.tag}</span>` : ''}
                         </div>
                         <h4 class="text-[18px] font-bold text-slate-800"><span data-stop-time ${arrivalTime ? '' : 'hidden'} class="mr-2 rounded-md bg-sky-50 px-2 py-0.5 text-sm text-sky-900">${arrivalTime}</span><button type="button" data-place-info aria-haspopup="dialog" class="break-words text-left hover:text-sky-700 hover:underline">${item.name}</button></h4>
-                        ${item.highlight ? `<p class="text-xs text-rose-600 font-bold bg-rose-50 px-2.5 py-1 rounded-md border border-rose-200 w-fit"><i class="fa-solid fa-clock mr-1"></i>${item.highlight}</p>` : ''}
+                        <p data-stop-reminder-preview ${currentReminder ? '' : 'hidden'} class="text-[14px] text-rose-600 font-bold bg-rose-50 px-2.5 py-1 rounded-md border border-rose-200 w-fit"><i class="fa-solid fa-clock mr-1 text-xs" aria-hidden="true"></i><span>${escapeHtml(currentReminder)}</span></p>
                     </div>
                 </div>
                 ${canChange && isEditing ? `<button type="button" onclick="removeFromSchedule('${id}', '${day}')" class="ui-control ui-large ui-square ui-action-delete absolute right-3 top-1/2 -translate-y-1/2 grid place-items-center border focus-visible:outline-rose-700" aria-label="從當日行程移除" title="從當日行程移除"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>` : ''}
@@ -1591,10 +1666,11 @@ function renderItinerary(animateEditMode = false) {
                 <summary class="ui-control ui-large ui-square ui-icon-16 absolute right-3 top-3 grid list-none cursor-pointer place-items-center border-0 bg-transparent text-slate-500 hover:text-slate-700" aria-label="編輯備註" title="編輯備註"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></summary>
                 <form class="mt-1.5 grid gap-2 text-xs">
                     <textarea data-stop-note rows="3" maxlength="5000" aria-label="備註" placeholder="輸入備註" class="ui-field block w-full min-w-0">${escapeHtml(currentNote)}</textarea>
+                    <label class="grid gap-1 text-sm">重要提醒<input data-stop-reminder maxlength="300" placeholder="輸入重要提醒" class="ui-field ui-control ui-large w-full" value="${escapeHtml(currentReminder)}"></label>
                     ${destinationDays.length ? `<select data-stop-day aria-label="移到其他天" class="ui-field ui-control ui-large w-full">
                         <option value="">移到其他天</option>${destinationDays.map(other => `<option value="${other}">${dayLabels[other]}</option>`).join('')}
                     </select>` : ''}
-                    <p data-stop-note-warning role="alert" hidden class="text-sm text-amber-800">備註或日期有未儲存的變更，請先儲存或取消。</p>
+                    <p data-stop-note-warning role="alert" hidden class="text-sm text-amber-800">有未儲存的變更，請先儲存或取消。</p>
                     <div class="flex justify-end gap-2">
                         <button data-cancel-stop-note type="button" class="ui-control ui-large flex-1 max-w-[156px] ui-action-edit border px-3 font-semibold hover:bg-slate-200">取消</button>
                         <button type="submit" class="ui-control ui-large flex-1 max-w-[156px] bg-[#0284c7] px-3 font-semibold text-white hover:bg-[#0369a1]">儲存</button>
@@ -1610,6 +1686,7 @@ function renderItinerary(animateEditMode = false) {
         const editor = card.querySelector?.('.stop-editor');
         if (editor) {
             const input = editor.querySelector('[data-stop-note]');
+            const reminderInput = editor.querySelector('[data-stop-reminder]');
             const destination = editor.querySelector('[data-stop-day]');
             const summary = editor.querySelector('summary');
             const form = editor.querySelector('form');
@@ -1635,6 +1712,8 @@ function renderItinerary(animateEditMode = false) {
                 warning.hidden = true;
                 input.defaultValue = getSchedule(day).notes[id] ?? '';
                 input.value = input.defaultValue;
+                reminderInput.defaultValue = stopReminder(getSchedule(day), rawItem);
+                reminderInput.value = reminderInput.defaultValue;
                 if (destination) destination.value = '';
                 input.focus({preventScroll:true});
             });
@@ -1648,11 +1727,14 @@ function renderItinerary(animateEditMode = false) {
             form.addEventListener('submit', event => {
                 event.preventDefault();
                 if (!editor.open || !syncReady || syncConflict || !canEdit) return;
+                const reminder = reminderInput.value.trim();
                 if (destination?.value) {
-                    moveToDay(id, day, destination.value, input.value);
+                    moveToDay(id, day, destination.value, input.value, reminder);
                     return;
                 }
-                if (input.value !== (getSchedule(day).notes[id] ?? '')) updateItemNote(id, day, input.value, input);
+                if (input.value !== input.defaultValue || reminder !== reminderInput.defaultValue) {
+                    updateItemNote(id, day, input.value, input, reminder);
+                }
                 closeEditor();
             });
         }
@@ -1726,12 +1808,11 @@ function renderItems(dataToRender) {
                     </div>
                     <h3 class="break-words text-[18px] font-bold text-slate-800">${item.name}</h3>
                     ${item.location ? `<p class="flex min-w-0 items-start gap-1.5 text-sm text-sky-700"><i class="fa-solid fa-location-dot mt-1 shrink-0 text-xs" aria-hidden="true"></i><span class="min-w-0 break-words">${item.location}</span></p>` : ''}
-                    ${item.desc || item.highlight ? `<div class="grid gap-1.5">
+                    ${item.desc ? `<div class="grid gap-1.5">
                         ${item.desc ? `<div class="grid gap-1.5 text-sm text-slate-600">
                             <div data-place-description id="place-description-${item.id}" class="break-words leading-relaxed" hidden>${item.desc}</div>
                             <p data-place-description-line class="break-words leading-[20px]"><span data-place-description-preview class="whitespace-pre-line">${descriptionPreview}</span> <button type="button" data-place-description-toggle hidden aria-controls="place-description-${item.id}" aria-expanded="false" class="whitespace-nowrap font-medium text-sky-700 underline">...更多</button></p>
                         </div>` : ''}
-                        ${item.highlight ? `<p class="text-[14px] font-semibold text-rose-700">${item.highlight}</p>` : ''}
                     </div>` : ''}
                 </div>
 

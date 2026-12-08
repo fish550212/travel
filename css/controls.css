@@ -198,23 +198,29 @@ html:not([data-trip-preloaded]) #trip-workspace[aria-busy="true"] > #trip-loadin
         animation: data-loading 900ms ease-in-out infinite alternate;
     }
 
-    #trips.data-reveal > li,
+    #trip-list-page.data-reveal > .trip-list-section,
     #trip-workspace.data-reveal :is(#trip-reminders, #trip-itinerary, .places-heading, #place-filters, #items-container) {
         animation: data-reveal 650ms cubic-bezier(.25, .55, .3, 1) backwards;
     }
 
-    #trips.data-reveal > li:nth-child(2),
     #trip-workspace.data-reveal :is(.places-heading, #place-filters) {
         animation-delay: 80ms;
     }
 
-    #trips.data-reveal > li:nth-child(n+3),
     #trip-workspace.data-reveal #trip-itinerary {
         animation-delay: 160ms;
     }
 
     #trip-workspace.data-reveal #items-container {
         animation-delay: 240ms;
+    }
+
+    #trip-list-page.data-reveal > #shared-trip-section {
+        animation-delay: 140ms;
+    }
+
+    #trip-list-page.data-reveal > #explore-trip-section {
+        animation-delay: 280ms;
     }
 
     @keyframes data-loading {

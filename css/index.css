@@ -23,7 +23,7 @@ main { padding-block: 1.25rem 6rem; }
     display: flex;
     align-items: center;
     gap: .5rem;
-    margin: 0 0 .625rem;
+    margin: 0;
     font-size: 1.125rem;
 }
 .trip-list-section :is(h1, h2) i {
@@ -31,6 +31,16 @@ main { padding-block: 1.25rem 6rem; }
     color: #0284c7;
     font-size: 1rem;
     text-align: center;
+}
+.trip-list-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    margin-block-end: .625rem;
+}
+@media (width >= 1024px) {
+    .trip-list-heading { min-block-size: var(--control-large-height); }
 }
 .trip-section-empty { margin: 0; color: #475569; font-size: .875rem; }
 .trips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: .75rem; padding: 0; margin: 0; list-style: none; }
@@ -53,6 +63,7 @@ main { padding-block: 1.25rem 6rem; }
     border: 1px solid #e2e8f0;
     border-radius: 8px;
     background: #fff;
+    box-shadow: 1px 1px 6px rgb(15 23 42 / 5%);
 }
 .trips > li:has(.trip:hover)::before {
     border-color: #0284c7;
@@ -87,43 +98,31 @@ main { padding-block: 1.25rem 6rem; }
 .trip-shared-access { color: #075985; font-size: .8125rem; line-height: 1.4; }
 .trip-icon { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 8px; background: #e0f2fe; color: #0369a1; }
 .create-trip.ui-large {
-    --control-height: 50px;
-    position: fixed;
-    inset-inline-end: max(1rem, env(safe-area-inset-right));
-    bottom: calc(1rem + env(safe-area-inset-bottom));
-    display: grid;
-    place-items: center;
-    inline-size: var(--control-height);
-    padding-inline: 0;
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    inline-size: max-content;
+    padding-inline: .875rem;
     border: 0;
-    background: #0284c7;
+    background: #0369a1;
     color: #fff;
+    font-weight: 700;
     cursor: pointer;
-    box-shadow: 0 4px 12px rgb(10 80 123 / 25%);
+    box-shadow: 5px 5px 16px rgb(10 80 123 / 15%);
 }
-.create-trip-label { display: none; }
-.create-trip:enabled:hover { background: #0369a1; }
+.create-trip:enabled:hover { background: #075985; }
+.create-trip-label { font-size: 16px; }
 .create-trip:focus-visible { outline: 2px solid #075985; outline-offset: 3px; }
 .create-trip:disabled { opacity: .65; cursor: wait; }
 @media (width < 1024px) {
     main { padding-block-end: calc(6rem + env(safe-area-inset-bottom)); }
     .create-trip.ui-large {
-        --control-height: 52px;
-        --control-text: 1rem;
-        --control-radius: 999px;
+        position: fixed;
         inset-inline: 0;
+        bottom: calc(1rem + env(safe-area-inset-bottom));
         margin-inline: auto;
-        display: flex;
-        align-items: center;
-        gap: .5rem;
-        inline-size: max-content;
-        padding-inline: 1.125rem;
-        background: #0369a1;
-        font-weight: 700;
-        box-shadow: 0 4px 16px rgb(10 80 123 / 32%);
+        box-shadow: 4px 4px 16px rgb(10 80 123 / 15%);
     }
-    .create-trip:enabled:hover { background: #075985; }
-    .create-trip-label { display: inline; }
 }
 .create-trip[hidden] { display: none; }
 #live-trip-site { color: #0369a1; font-size: .875rem; }
@@ -139,6 +138,25 @@ main { padding-block: 1.25rem 6rem; }
 #trip-editor-list li {
     display: flex;
     align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    padding-block: .375rem;
+    border-block-end: 1px solid #e2e8f0;
+    overflow-wrap: anywhere;
+}
+#trip-editor-list button { flex-shrink: 0; }
+.5rem 0 0; padding: 0; list-style: none; }
+#trip-editor-list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    padding-block: .375rem;
+    border-block-end: 1px solid #e2e8f0;
+    overflow-wrap: anywhere;
+}
+#trip-editor-list button { flex-shrink: 0; }
+enter;
     justify-content: space-between;
     gap: .5rem;
     padding-block: .375rem;

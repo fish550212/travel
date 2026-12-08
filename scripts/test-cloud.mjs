@@ -78,11 +78,12 @@ assert.equal(initial.canEdit,true);
 assert.equal((await send(path)).status,401);
 const save = (data, revision, options = {}) => send(path,{method:'PUT',cookie,body:{tripData:data,revision},...options});
 const custom = {id:'custom-test-1',type:'restaurant',name:'測試美食 <文字>',tag:'羅東鎮',location:'測試地址',desc:'營業時間\n推薦餐點',highlight:'已訂位',mapUrl:'https://maps.google.com/?q=test'};
-const day5 = {ids:['spot-2'],notes:{'spot-2':'16:00'}};
+const day5 = {ids:['spot-2'],notes:{'spot-2':'16:00'},reminders:{'spot-2':'已預約'}};
 const dateRange = {departureDate:'2026-12-29',returnDate:'2027-01-02'};
 const extended = {...tripData,title:'下一趟旅行',customItems:[custom],deletedItemIds:['spot-4'],day5,dateRange};
 assert.equal((await save(extended,1,{from:'https://other.example'})).status,403);
 assert.equal((await save(extended,1)).status,200);
+assert.deepEqual((await (await send(path,{cookie})).json()).tripData.day5,day5);
 assert.equal((await save(extended,1)).status,409);
 for (const change of [{mapUrl:'javascript:alert(1)'},{name:''},{id:'spot-1'},{type:'invalid'}]) {
   assert.equal((await save({...extended,customItems:[{...custom,...change}]},2)).status,400);

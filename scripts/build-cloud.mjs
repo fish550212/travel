@@ -27,11 +27,14 @@ const assets = Object.fromEntries(Object.entries(files).map(([path, type]) => {
   return [path, {type, body, binary}];
 }));
 const api = fs.readFileSync('worker/api.mjs', 'utf8').replace('export async function api', 'async function api');
-const source = api + '\nconst pages = ' + JSON.stringify(pages) +
+const mapsPreview = fs.readFileSync('scripts/maps-preview.mjs', 'utf8').replace(/^export /gm, '');
+const source = api + '\n' + mapsPreview + '\nconst pages = ' + JSON.stringify(pages) +
   ';\nconst assets = ' + JSON.stringify(assets) + `;
 export default {async fetch(request,env) {
-  const path = new URL(request.url).pathname;
+  const url = new URL(request.url);
+  const path = url.pathname;
   try {
+    if (path === '/api/maps-preview' && request.method === 'GET') return await mapsPreviewResponse(url);
     if (['/api/itinerary','/api/trips','/api/account','/api/admin/accounts','/api/trip-share'].includes(path)) return await api(request,env);
     const pagePath = path === '/' ? '/index.html' : path;
     if (Object.hasOwn(pages, pagePath)) {

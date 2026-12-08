@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {parseEnv} from 'node:util';
 import {DatabaseSync} from 'node:sqlite';
 import {api} from '../worker/api.mjs';
-import {previewMap} from './maps-preview.mjs';
+import {mapsPreviewResponse} from './maps-preview.mjs';
 
 const local = new URL(`http://127.0.0.1:${process.env.YILAN_LOCAL_PORT ?? '3000'}`);
 const [mode, address] = process.argv.slice(2);
@@ -96,18 +96,8 @@ async function serve(incoming, outgoing, publicSite) {
     url.pathname = queryStart < 0 ? incoming.url : incoming.url.slice(0, queryStart);
     url.search = queryStart < 0 ? '' : incoming.url.slice(queryStart);
     if (url.pathname === '/api/maps-preview' && incoming.method === 'GET') {
-      let status = 200;
-      let result;
-      try {
-        const mapUrl = url.searchParams.get('url');
-        if (!mapUrl || mapUrl.length > 2000) throw new Error('invalid_map_url');
-        result = await previewMap(mapUrl);
-      } catch {
-        status = 400;
-        result = {error:'invalid_map_url'};
-      }
-      outgoing.writeHead(status, {'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store'})
-        .end(JSON.stringify(result));
+      const response = await mapsPreviewResponse(url);
+      outgoing.writeHead(response.status, Object.fromEntries(response.headers)).end(await response.text());
       return;
     }
     const apiHeaders = new Headers(incoming.headers);

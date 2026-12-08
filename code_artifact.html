@@ -79,6 +79,10 @@
                 </div>
                 <p id="reminder-line" class="text-sm text-slate-600"><span id="reminder-text" class="reminder-copy">載入中...</span></p>
                 <button id="toggle-reminder" type="button" hidden aria-expanded="false" aria-controls="reminder-text" class="whitespace-nowrap rounded text-sm font-medium leading-[22px] text-sky-700 underline">顯示更多</button>
+                <div id="day-reminders" hidden class="mt-3 border-t border-slate-200 pt-2">
+                    <h3 id="day-reminders-title" class="mb-1.5 text-sm font-semibold text-slate-600"></h3>
+                    <ul id="day-reminders-list" class="space-y-1.5"></ul>
+                </div>
             </section>
 
             </div>
@@ -228,7 +232,6 @@
                     <span id="place-info-area"></span>
                 </p>
                 <p id="place-info-address" class="break-words text-sm text-sky-700"><i class="fa-solid fa-location-dot mr-1.5 text-xs" aria-hidden="true"></i><span id="place-info-address-text"></span></p>
-                <p id="place-info-highlight" class="break-words text-sm font-semibold text-rose-700"></p>
                 <div id="place-info-description" class="break-words rounded-[8px] border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm leading-relaxed text-slate-600"></div>
             </div>
             <form method="dialog" class="dialog-actions">
@@ -238,25 +241,30 @@
     </dialog>
 
     <dialog id="place-dialog" aria-labelledby="place-form-title" class="rounded-2xl p-0 w-[90vw] max-w-lg max-h-[90vh] backdrop:bg-slate-900/50">
-        <form id="place-form" class="dialog-layout">
+        <form id="place-form" class="dialog-layout" data-mode="create">
             <h2 id="place-form-title" tabindex="-1" autofocus class="text-lg font-bold text-slate-800">
                 <span id="place-form-title-text">新增景點／美食</span>
             </h2>
             <div class="dialog-body space-y-2.5">
                 <fieldset id="place-edit-fields" class="space-y-3">
                     <div class="space-y-1.5">
-                        <label class="block text-sm"><span class="place-required-label"><span aria-hidden="true">*</span>地圖網址</span><input name="mapUrl" type="url" maxlength="2000" aria-describedby="place-location-hint" class="ui-field ui-control ui-large block w-full mt-1"></label>
-                        <p id="place-location-hint" class="text-xs text-slate-600">貼上 Google 地圖網址，可自動帶入查得到的資料。</p>
+                        <label for="place-map-url" class="block text-sm"><span class="place-required-label"><span aria-hidden="true">*</span>地圖網址</span></label>
+                        <div class="place-map-input">
+                            <input id="place-map-url" name="mapUrl" type="url" maxlength="2000" placeholder="輸入 Google 地圖網址" aria-describedby="place-location-hint" class="ui-field ui-control ui-large">
+                            <button id="lookup-place-map" type="button" class="ui-control ui-small ui-square ui-icon-16 ui-icon-edit" aria-label="查詢 Google 地圖" title="查詢 Google 地圖">
+                                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                        <p id="place-location-hint" class="text-xs text-slate-600">貼上 Google 地圖網址會自動查詢<span class="place-map-retry-hint">，也可以按放大鏡查詢</span><span class="place-map-search-hint">，也可以按鍵盤上的「搜尋」重試</span>。</p>
                         <p id="place-map-status" role="status" hidden class="text-xs text-sky-700"></p>
                     </div>
                     <label class="block text-sm"><span class="place-required-label"><span aria-hidden="true">*</span>分類</span><select name="type" class="ui-field ui-control ui-large block w-full mt-1"><option value="attraction">景點</option><option value="restaurant">美食</option></select></label>
-                    <label class="block text-sm"><span class="place-required-label"><span aria-hidden="true">*</span>地點名稱</span><input name="name" required maxlength="100" class="ui-field ui-control ui-large block w-full mt-1"></label>
+                    <label class="block text-sm"><span class="place-required-label"><span aria-hidden="true">*</span>地點名稱</span><input name="name" required maxlength="100" placeholder="輸入地點名稱" class="ui-field ui-control ui-large block w-full mt-1"></label>
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-                        <label class="block text-sm"><span class="place-required-label"><span aria-hidden="true">*</span>地址</span><input name="location" maxlength="300" aria-describedby="place-location-hint" class="ui-field ui-control ui-large block w-full mt-1"></label>
-                        <label class="block text-sm">地區<input name="tag" maxlength="50" placeholder="例如：中正區" class="ui-field ui-control ui-large block w-full mt-1"></label>
+                        <label class="block text-sm"><span class="place-required-label"><span aria-hidden="true">*</span>地址</span><input name="location" maxlength="300" placeholder="輸入地址" class="ui-field ui-control ui-large block w-full mt-1"></label>
+                        <label class="block text-sm">地區<input name="tag" maxlength="50" placeholder="輸入地區" class="ui-field ui-control ui-large block w-full mt-1"></label>
                     </div>
-                    <label class="block text-sm">介紹／營業時間<textarea name="desc" maxlength="5000" rows="4" placeholder="可分行填寫營業時間、推薦餐點與注意事項" class="ui-field block w-full mt-1"></textarea></label>
-                    <label class="block text-sm">重要提醒<input name="highlight" maxlength="300" placeholder="例如：已訂位 11:30（2位）" class="ui-field ui-control ui-large block w-full mt-1"></label>
+                    <label class="block text-sm">介紹／營業時間<textarea name="desc" maxlength="5000" rows="4" placeholder="輸入介紹或營業時間" class="ui-field block w-full mt-1"></textarea></label>
                 </fieldset>
                 <p id="place-error" role="alert" class="text-sm text-rose-600"></p>
             </div>
@@ -269,6 +277,15 @@
     </dialog>
     <!-- JavaScript 邏輯 -->
     <script defer src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/l10n/zh-tw.js"></script>
+    <script defer src="./js/account.js"></script>
+    <script defer src="./js/itinerary.js"></script>
+</body>
+</html>
+
+</body>
+</html>
+dn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/l10n/zh-tw.js"></script>
     <script defer src="./js/account.js"></script>
     <script defer src="./js/itinerary.js"></script>

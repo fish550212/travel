@@ -503,7 +503,7 @@ async function fetchTrips() {
         sharedTripsEmpty.hidden = shared.length > 0;
         exploreTripsEmpty.hidden = explore.length > 0;
         showTripListStatus(own.length ? '' : cloudHosted ? '目前沒有自己的旅程。' : '目前沒有可觀看的旅程。');
-        if (!hasLoadedTrips) list.classList.add('data-reveal');
+        if (!hasLoadedTrips) document.getElementById('trip-list-page').classList.add('data-reveal');
         hasLoadedTrips = true;
         showSync('fa-cloud', '已同步', 'text-emerald-300');
         return true;

@@ -2,6 +2,25 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {randomUUID} from 'node:crypto';
+import {previewMap} from './maps-preview.mjs';
+
+const shortMapUrl = 'https://maps.app.goo.gl/example';
+const intermediateMapUrl = 'https://share.google/example';
+const longMapUrl = 'https://www.google.com/maps/place/' + encodeURIComponent('測試店家') + '/data=example';
+const mapPage = () => new Response('<meta property="og:title" content="測試店家 - Google Maps"></head>',
+  {headers:{'Content-Type':'text/html'}});
+const mapPreview = await previewMap(shortMapUrl, async url => {
+  if (url.href === shortMapUrl) return Response.redirect(intermediateMapUrl);
+  if (url.href === intermediateMapUrl) return Response.redirect(longMapUrl);
+  assert.equal(url.href,longMapUrl);
+  return mapPage();
+});
+assert.deepEqual(mapPreview,{name:'測試店家',location:'',resolvedMapUrl:longMapUrl});
+assert.deepEqual(await previewMap(longMapUrl,async () => mapPage()),{name:'測試店家',location:''});
+assert.deepEqual(await previewMap(shortMapUrl,async url => {
+  assert.equal(url.href,shortMapUrl);
+  return Response.redirect('https://example.test/maps/place/test');
+}),{});
 
 // Exercise the page's real handlers with a small DOM and a persistent cloud stub.
 const nodes = new Map();
@@ -15,11 +34,18 @@ function element() {
 }
 const document = {hidden:false,getElementById(id){if (!nodes.has(id)) nodes.set(id,element()); return nodes.get(id);},createElement:element,querySelectorAll(){return [];}};
 let cloud = null, revision = 0;
+let mobileViewport = false;
 const storage = new Map();
-const context = vm.createContext({document,URL,URLSearchParams,window:{addEventListener(){}},crypto:{randomUUID},confirm:()=>true,setInterval(){},setTimeout(){},clearTimeout(){},
+const context = vm.createContext({document,URL,URLSearchParams,window:{addEventListener(){},matchMedia(query){
+  return {get matches(){return query === '(width < 1024px)' && mobileViewport;},addEventListener(){}};
+}},crypto:{randomUUID},confirm:()=>true,setInterval(){},setTimeout(){},clearTimeout(){},
   localStorage:{setItem:(k,v)=>storage.set(k,v),getItem:k=>storage.get(k) || null},
   FormData:class {constructor(form){return Object.entries(form.values);}},
   fetch:async (url,options={}) => {
+    if (url.startsWith('/api/maps-preview?')) {
+      assert.equal(new URLSearchParams(url.split('?')[1]).get('url'),shortMapUrl);
+      return Response.json(mapPreview);
+    }
     if (options.method === 'PUT') {const body=JSON.parse(options.body); assert.equal(body.revision,revision); cloud=body.tripData; revision++; return {ok:true,status:200,json:async()=>({revision})};}
     return {ok:true,json:async()=>({tripData:structuredClone(cloud),revision,canEdit:true})};
   }});
@@ -60,9 +86,32 @@ assert.equal(placeRegion.value,'礁溪鄉');
 mapField.value = 'https://www.google.com/maps/place/' + encodeURIComponent('臺北市中正區忠孝西路一段1號');
 mapField.listeners.input();
 assert.equal(placeRegion.value,'中正區');
-mapField.value = 'https://maps.app.goo.gl/example';
+mapField.value = shortMapUrl;
 mapField.listeners.input();
 assert.equal(placeRegion.value,'');
+await run('lookupPlaceMap(false)');
+assert.equal(mapField.value,longMapUrl);
+assert.equal(document.getElementById('field-name').value,'測試店家');
+assert.equal(placeAddress.value,'');
+mapField.value = shortMapUrl;
+const staleMapLookup = run('lookupPlaceMap(false)');
+mapField.value = 'https://www.google.com/maps/place/newer';
+mapField.listeners.input();
+await staleMapLookup;
+assert.equal(mapField.value,'https://www.google.com/maps/place/newer');
+mobileViewport = true;
+run('openPlaceForm()');
+assert.equal(mapField.getAttribute('enterkeyhint'),'search');
+assert.equal(mapField.placeholder,'查詢 Google 地圖網址');
+mapField.value = shortMapUrl;
+let handledSearch = false;
+await mapField.listeners.keydown({key:'Enter',preventDefault(){handledSearch = true;}});
+assert.equal(handledSearch,true);
+assert.equal(mapField.value,longMapUrl);
+assert.equal(document.getElementById('place-dialog').open,true);
+mobileViewport = false;
+run('openPlaceForm()');
+assert.equal(mapField.getAttribute('enterkeyhint'),null);
 mapField.value = '';
 
 assert.equal(run('placeRegionFromAddress("中山路一段1號")'),'');
@@ -363,12 +412,18 @@ const {page:previewPage, run:preview} = previewSession.open({location:{hostname:
 await preview('initFirebase()');
 preview('addToSchedule("spot-1", "day1"); addToSchedule("spot-2", "day1"); moveItem(1, -1, "day1")');
 assert.equal(preview('getSchedule("day1").ids.join(",")'),'spot-2,spot-1');
-preview('updateItemNote("spot-1", "day1", "09:30 抵達"); moveToDay("spot-1", "day1", "day2")');
+preview('updateItemNote("spot-1", "day1", "09:30 抵達", undefined, "已預約"); moveToDay("spot-1", "day1", "day2")');
 assert.equal(preview('getSchedule("day2").notes["spot-1"]'),'09:30 抵達');
+assert.equal(preview('getSchedule("day1").reminders["spot-1"]'),undefined);
+assert.doesNotMatch(preview('document.getElementById("day-reminders-list").innerHTML'),/已預約/);
+preview('switchDay("day2")');
+assert.match(preview('document.getElementById("day-reminders-list").innerHTML'),/已預約/);
+preview('switchDay("day1")');
 preview('addToSchedule("spot-3", "day2")');
 document.getElementById('undo-add').listeners.click();
 await new Promise(setImmediate);
 assert.deepEqual(previewSession.latest().day2.ids,['spot-1']);
+assert.equal(previewSession.latest().day2.reminders['spot-1'],'已預約');
 console.log('Passed: direct addition, reordering, moving with notes, and undo as the creator.');
 
 preview('addToSchedule("spot-3", "day1"); addToSchedule("spot-4", "day1"); toggleItineraryEdit()');
