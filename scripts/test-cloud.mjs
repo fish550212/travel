@@ -88,7 +88,12 @@ for (const change of [{mapUrl:'javascript:alert(1)'},{name:''},{id:'spot-1'},{ty
   assert.equal((await save({...extended,customItems:[{...custom,...change}]},2)).status,400);
 }
 assert.equal((await save({...extended,dateRange:{...dateRange,returnDate:'2026-12-28'}},2)).status,400);
-const shortened = {...extended,customItems:[],'date-2027-01-02':day5,dateRange:{...dateRange,returnDate:dateRange.departureDate}};
+const stays = [
+  {name:'第一間住宿',address:'測試地址',checkIn:'2026-12-29T15:00',checkOut:'2026-12-31T11:00'},
+  {name:'第二間住宿',address:'',mapUrl:'https://maps.app.goo.gl/example',checkIn:'2026-12-31T15:00',checkOut:'2027-01-02T11:00'}
+];
+assert.equal((await save({...extended,stays:[stays[0],{...stays[1],mapUrl:'javascript:alert(1)'}]},2)).status,400);
+const shortened = {...extended,stays,customItems:[],'date-2027-01-02':day5,dateRange:{...dateRange,returnDate:dateRange.departureDate}};
 assert.equal((await save(shortened,2)).status,200);
 assert.deepEqual((await (await send(path,{cookie})).json()).tripData,shortened);
 

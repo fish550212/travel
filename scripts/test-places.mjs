@@ -132,7 +132,7 @@ deletePlaceButton.listeners.click();
 assert.equal(JSON.stringify(cloud),before);
 document.getElementById('items-container').children.length = 0;
 run('renderAll()');
-for (const id of ['edit-trip-title','edit-reminder','edit-itinerary','add-trip-day','add-place','edit-stay','reset-schedules']) {
+for (const id of ['edit-trip-title','edit-reminder','edit-itinerary','add-trip-day','add-place','add-stay','reset-schedules']) {
   assert.equal(document.getElementById(id).hidden,true);
 }
 for (const card of document.getElementById('items-container').children) {
@@ -215,25 +215,61 @@ assert.match(detailsForm.elements.namedItem('reminder').value,/里海咖啡/);
 detailsForm.elements.namedItem('reminder').value = '先確認訂位\n記得帶雨具';
 detailsForm.listeners.submit({preventDefault(){}});
 await new Promise(setImmediate);
-document.getElementById('edit-stay').listeners.click();
+const stayList = document.getElementById('stay-list');
+const editStay = index => stayList.listeners.click({target:{closest:() => ({dataset:{editStay:String(index)}})}});
+desktop('tripData.stay = {...defaultStay, name:"舊住宿"}; renderAll()');
+assert.ok(stayList.innerHTML.includes('舊住宿'));
+editStay(0);
 assert.equal(detailsForm.elements.namedItem('checkIn').value,'2026-12-12T15:00');
 assert.equal(phone('stayDateTimeValue("12/14（一）11:00", defaultStay.checkOut)'),'2026-12-14T11:00');
 assert.equal(phone('stayDateTimeValue("11:00", defaultStay.checkOut)'),'2026-12-14T11:00');
 for (const [key, value] of Object.entries({address:'新住宿地址',checkIn:'2026-12-12T15:30',checkOut:'2026-12-14T11:00'})) {
   detailsForm.elements.namedItem(key).value = value;
 }
-detailsForm.listeners.submit({preventDefault(){}});
+const saveDetails = () => detailsForm.listeners.submit({preventDefault(){}});
+saveDetails();
+await new Promise(setImmediate);
+document.getElementById('add-stay').listeners.click();
+for (const [key, value] of Object.entries({stayName:'第二間住宿',stayMapUrl:'https://maps.app.goo.gl/example',checkIn:'2026-12-11T15:00',checkOut:'2026-12-12T11:00'})) {
+  detailsForm.elements.namedItem(key).value = value;
+}
+detailsForm.elements.namedItem('checkOut').value = '2026-12-11T11:00';
+saveDetails();
+assert.equal(document.getElementById('stay-error').hidden,false);
+assert.equal(cloudSession.latest().stays.length,1);
+detailsForm.elements.namedItem('checkOut').value = '2026-12-12T11:00';
+saveDetails();
 await new Promise(setImmediate);
 const anotherDevice = openCloudPage();
 await anotherDevice('initFirebase()');
 assert.equal(anotherDevice('tripData.reminder'),'先確認訂位\n記得帶雨具');
-assert.equal(anotherDevice('tripData.stay.address'),'新住宿地址');
-assert.equal(anotherDevice('tripData.stay.checkIn'),'2026-12-12T15:30');
-assert.equal(anotherDevice('tripData.stay.checkOut'),'2026-12-14T11:00');
-assert.equal(document.getElementById('stay-check-in').textContent,'12/12（六）15:30');
+assert.equal(anotherDevice('tripData.stays.length'),2);
+assert.equal(anotherDevice('tripData.stays[0].address'),'新住宿地址');
+assert.equal(anotherDevice('tripData.stays[0].checkIn'),'2026-12-12T15:30');
+assert.equal(anotherDevice('tripData.stays[0].checkOut'),'2026-12-14T11:00');
+assert.equal(anotherDevice('tripData.stays[1].name'),'第二間住宿');
+assert.match(stayList.innerHTML,/data-edit-stay="1"[\s\S]*data-edit-stay="0"/);
+assert.ok(stayList.innerHTML.includes('12/12（六）15:30'));
 assert.equal(anotherDevice('getSchedule("day1").notes["spot-1"]'),'手機新增');
-assert.equal(document.getElementById('stay-map').href,'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('新住宿地址'));
-console.log('Passed: reminder and stay editing, cross-device persistence and updated lodging navigation.');
+assert.ok(stayList.innerHTML.includes('https://www.google.com/maps/search/?api=1&amp;query=' + encodeURIComponent('新住宿地址')));
+assert.ok(stayList.innerHTML.includes('https://maps.app.goo.gl/example'));
+editStay(1);
+detailsForm.elements.namedItem('checkIn').value = '2026-12-13T15:00';
+detailsForm.elements.namedItem('checkOut').value = '2026-12-14T11:00';
+saveDetails();
+await new Promise(setImmediate);
+assert.match(stayList.innerHTML,/data-edit-stay="0"[\s\S]*data-edit-stay="1"/);
+editStay(1);
+document.getElementById('delete-stay').listeners.click();
+await new Promise(setImmediate);
+assert.equal(cloudSession.latest().stays.length,1);
+assert.equal(cloudSession.latest().stays[0].address,'新住宿地址');
+editStay(0);
+document.getElementById('delete-stay').listeners.click();
+await new Promise(setImmediate);
+assert.deepEqual(cloudSession.latest().stays,[]);
+assert.equal(document.getElementById('stay-empty').hidden,false);
+console.log('Passed: reminders, multiple stays, cross-device persistence, navigation and individual removal.');
 
 document.getElementById('edit-trip-title').listeners.click();
 assert.equal(document.getElementById('trip-details-title').textContent,'旅程編輯');

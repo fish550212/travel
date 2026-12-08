@@ -86,12 +86,46 @@ main { padding-block: 1.25rem 6rem; }
 .trip-dates { color: rgb(71 85 105 / var(--tw-text-opacity, 1)); font-size: .8125rem; line-height: 1.4; }
 .trip-shared-access { color: #075985; font-size: .8125rem; line-height: 1.4; }
 .trip-icon { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 8px; background: #e0f2fe; color: #0369a1; }
-.create-trip.ui-square { --control-height: 50px; position: fixed; inset-inline-end: max(1rem, env(safe-area-inset-right)); bottom: calc(1rem + env(safe-area-inset-bottom)); display: grid; place-items: center; border: 0; background: #0284c7; color: #fff; cursor: pointer; box-shadow: 0 4px 12px rgb(10 80 123 / 25%); }
-.create-trip:hover { background: #0369a1; }
+.create-trip.ui-large {
+    --control-height: 50px;
+    position: fixed;
+    inset-inline-end: max(1rem, env(safe-area-inset-right));
+    bottom: calc(1rem + env(safe-area-inset-bottom));
+    display: grid;
+    place-items: center;
+    inline-size: var(--control-height);
+    padding-inline: 0;
+    border: 0;
+    background: #0284c7;
+    color: #fff;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgb(10 80 123 / 25%);
+}
+.create-trip-label { display: none; }
+.create-trip:enabled:hover { background: #0369a1; }
+.create-trip:focus-visible { outline: 2px solid #075985; outline-offset: 3px; }
 .create-trip:disabled { opacity: .65; cursor: wait; }
 @media (width < 1024px) {
-    .create-trip.ui-square { --control-height: var(--control-large-height); }
+    main { padding-block-end: calc(6rem + env(safe-area-inset-bottom)); }
+    .create-trip.ui-large {
+        --control-height: 52px;
+        --control-text: 1rem;
+        --control-radius: 999px;
+        inset-inline: 0;
+        margin-inline: auto;
+        display: flex;
+        align-items: center;
+        gap: .5rem;
+        inline-size: max-content;
+        padding-inline: 1.125rem;
+        background: #0369a1;
+        font-weight: 700;
+        box-shadow: 0 4px 16px rgb(10 80 123 / 32%);
+    }
+    .create-trip:enabled:hover { background: #075985; }
+    .create-trip-label { display: inline; }
 }
+.create-trip[hidden] { display: none; }
 #live-trip-site { color: #0369a1; font-size: .875rem; }
 #trip-list-status.is-error { color: #9f1239; }
 #trip-list-status:empty { display: none; }

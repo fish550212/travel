@@ -369,7 +369,17 @@ async function copyTrip(trip, button) {
             accountControls?.openAccount();
             return;
         }
+        if (trip.shared && response.status === 404) {
+            showTripListStatus('這趟共享旅程已無法存取，無法複製。', true);
+            return;
+        }
         if (!response.ok) throw new Error('Could not copy trip');
+        if (trip.shared) {
+            await tripListRequest;
+            const refreshed = await loadTrips();
+            showTripListStatus(refreshed ? '已複製到我的旅程。' : '已複製到我的旅程，請重新同步列表。');
+            return;
+        }
         const {id} = await response.json();
         window.location.href = tripUrl(id);
     } catch {
@@ -427,8 +437,9 @@ function renderTripCard(trip, canManage = false, showAccess = false) {
     const entry = card.cloneNode(true);
     entry.hidden = false;
     const settings = entry.querySelector('.trip-settings');
+    const canCopy = canManage || showAccess;
     const canShare = canManage || (showAccess && trip.canEdit);
-    settings.hidden = !canShare;
+    settings.hidden = !canCopy;
     settings.setAttribute('aria-label', '「' + trip.title + '」行程設定');
     entry.querySelector('a').href = tripUrl(trip.id);
     entry.querySelector('strong').textContent = trip.title;
@@ -440,13 +451,15 @@ function renderTripCard(trip, canManage = false, showAccess = false) {
         access.textContent = trip.canEdit ? '可編輯' : '可觀看';
         access.hidden = false;
     }
-    if (!canShare) return entry;
+    if (!canCopy) return entry;
 
     settings.addEventListener('click', () => {
         selectedTripSettings = {trip,entry,button:settings};
         tripSettingsTitle.textContent = trip.title;
+        tripSettingsShare.hidden = !canShare;
         tripSettingsShare.textContent = canManage ? '旅程權限與分享' : '分享網址';
-        tripSettingsCopy.hidden = tripSettingsDelete.hidden = !canManage;
+        tripSettingsCopy.textContent = canManage ? '複製旅程' : '複製到我的旅程';
+        tripSettingsDelete.hidden = !canManage;
         tripSettingsDialog.showModal();
     });
     return entry;

@@ -77,7 +77,8 @@
                         <i class="fa-solid fa-gear" aria-hidden="true"></i>
                     </button>
                 </div>
-                <p id="reminder-line" class="text-sm text-slate-600"><span id="reminder-text" class="reminder-copy">載入中...</span> <button id="toggle-reminder" type="button" hidden aria-expanded="false" aria-controls="reminder-text" class="whitespace-nowrap rounded font-medium text-sky-700 underline">...更多</button></p>
+                <p id="reminder-line" class="text-sm text-slate-600"><span id="reminder-text" class="reminder-copy">載入中...</span></p>
+                <button id="toggle-reminder" type="button" hidden aria-expanded="false" aria-controls="reminder-text" class="whitespace-nowrap rounded text-sm font-medium leading-[22px] text-sky-700 underline">顯示更多</button>
             </section>
 
             </div>
@@ -160,20 +161,11 @@
                 <h2 id="stay-title" tabindex="-1" autofocus class="font-bold text-slate-800 text-lg flex items-center gap-2">
                     住宿資訊
                 </h2>
-                <button id="edit-stay" hidden type="button" disabled aria-label="編輯住宿資訊" title="編輯住宿資訊" class="ui-control ui-large ui-square ui-icon-16 ui-icon-edit ml-auto inline-grid shrink-0 place-items-center disabled:opacity-50">
-                    <i class="fa-solid fa-gear" aria-hidden="true"></i>
-                </button>
+                <button id="add-stay" hidden type="button" disabled class="ui-control ui-small dialog-button ui-action-edit ml-auto shrink-0">新增住宿</button>
             </div>
             <div class="dialog-body">
-            <p id="stay-name" hidden class="mb-1 text-sm font-semibold text-slate-800 break-words"></p>
-            <div class="flex items-center gap-3">
-                <p id="stay-address" class="min-w-0 flex-1 text-sm text-slate-600 leading-relaxed break-words">尚未設定</p>
-                <a id="stay-map" target="_blank" rel="noopener noreferrer" aria-label="開啟住宿地圖" class="ui-control ui-large hidden shrink-0 items-center gap-1.5 bg-orange-50 hover:bg-orange-100 text-orange-800 px-3 font-medium border border-orange-200 hover:border-orange-300"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> 地圖</a>
-            </div>
-            <dl class="grid gap-[10px] my-[10px] text-sm">
-                <div class="bg-sky-100 border border-[#8fc7e5] rounded-[8px] p-3"><dt class="text-sky-800 font-semibold text-xs mb-1">入住</dt><dd id="stay-check-in" class="font-bold text-sky-950 break-words">—</dd></div>
-                <div class="bg-[#ffeedc] border border-[#efbc8e] rounded-[8px] p-3"><dt class="text-[#8a4519] font-semibold text-xs mb-1">退房</dt><dd id="stay-check-out" class="font-bold text-[#5e2f14] break-words">—</dd></div>
-            </dl>
+                <p id="stay-empty" class="text-sm text-slate-600">尚未新增住宿。</p>
+                <ul id="stay-list" class="space-y-3" hidden></ul>
             </div>
             <form method="dialog" class="dialog-actions"><button type="submit" class="ui-control ui-large bg-slate-100 px-4 font-semibold text-slate-700 hover:bg-slate-200">關閉</button></form>
         </div>
@@ -206,7 +198,7 @@
                 <label class="block text-sm">住宿地址<input name="address" maxlength="300" aria-describedby="stay-location-hint" class="ui-field ui-control ui-large block w-full mt-1"></label>
                 <label class="block text-sm">Google 地圖網址<input name="stayMapUrl" type="url" pattern="https?://.+" maxlength="2000" aria-describedby="stay-location-hint" placeholder="貼上 Google 地圖分享網址" class="ui-field ui-control ui-large block w-full mt-1"></label>
                 <p id="stay-location-hint" class="text-xs text-slate-600">住宿地址與 Google 地圖網址擇一填寫即可。</p>
-                <p id="stay-location-error" role="alert" class="text-sm text-red-700" hidden></p>
+                <p id="stay-error" role="alert" class="text-sm text-red-700" hidden></p>
                 <div class="trip-date-field">
                     <label for="stay-check-in-input" class="block text-sm">入住時間</label>
                     <input id="stay-check-in-input" name="checkIn" type="datetime-local" required class="ui-field ui-control ui-large block w-full min-w-0 mt-1">
@@ -218,6 +210,7 @@
             </fieldset>
             </div>
             <div class="dialog-actions">
+                <button id="delete-stay" type="button" class="ui-control ui-large dialog-button ui-action-delete" hidden>刪除住宿</button>
                 <button id="cancel-trip-details" type="button" class="ui-control ui-large dialog-button ui-action-edit">取消</button>
                 <button type="submit" class="ui-control ui-large bg-[#0284c7] text-white px-4">儲存</button>
             </div>

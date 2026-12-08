@@ -133,7 +133,6 @@ assert.equal((await send(trip,{method:'DELETE',token:edit,cookie:other})).status
 assert.equal((await send(trip,{method:'PUT',token:edit,cookie:other,body:{tripData,revision}})).status,403);
 assert.equal((await send(trip,{method:'PUT',cookie:other,body:{tripData,revision}})).status,403);
 const copyPath = '/api/trips?copy=1&trip=' + id;
-assert.equal((await send(copyPath,{method:'POST',cookie:other,token:edit})).status,404);
 assert.equal((await send(trip,{method:'PUT',cookie:owner,
   body:{tripData:{...tripData,title:'Updated by creator'},revision}})).status,200);
 assert.equal((await (await send(trip,{token:edit,cookie:other})).json()).tripData.title,'Updated by creator');
@@ -382,6 +381,7 @@ const collaboration = await send('/api/trips',{method:'POST',cookie:admin});
 assert.equal(collaboration.status,201);
 const {id:collaborationId} = await collaboration.json();
 const collaborationPath = '/api/itinerary?trip=' + collaborationId;
+const copyCollaboration = cookie => send('/api/trips?copy=1&trip=' + collaborationId,{method:'POST',cookie});
 const collaborationShare = mode => '/api/trip-share?trip=' + collaborationId + '&mode=' + mode;
 const changeCollaboration = (mode,body,cookie = admin) =>
   send(collaborationShare(mode),{method:'POST',cookie,body});
@@ -414,15 +414,40 @@ assert.equal(editorTrip.canEdit,true);
 assert.equal(editorTrip.ownsTrip,false);
 assert.equal('editors' in editorTrip.tripData,false);
 assert.equal((await send(collaborationPath,{method:'DELETE',cookie:collaboratorCookie})).status,403);
-const editorChanges = {revision:editorTrip.revision,tripData:{...editorTrip.tripData,title:'Shared itinerary'}};
+const editorChanges = {revision:editorTrip.revision,tripData:{...editorTrip.tripData,title:'Shared itinerary',
+  reminder:'帶雨傘',stays:[{name:'住宿',address:'測試地址',checkIn:'2026-12-12T15:00',checkOut:'2026-12-13T11:00'}]}};
 assert.equal((await send(collaborationPath,{method:'PUT',cookie:collaboratorCookie,body:editorChanges})).status,200);
 assert.equal((await send(collaborationPath,{method:'PUT',cookie:admin,body:editorChanges})).status,409);
 assert.equal((await (await send(collaborationPath,{cookie:admin})).json()).tripData.title,'Shared itinerary');
+assert.equal((await copyCollaboration(observerCookie)).status,404);
+const readOnlyShare = await send(collaborationPath,{cookie:observerCookie,token:firstShare.token});
+assert.equal(readOnlyShare.status,200);
+assert.equal((await readOnlyShare.json()).canEdit,false);
+const independentCopies = [];
+for (const cookie of [collaboratorCookie, observerCookie]) {
+  const response = await copyCollaboration(cookie);
+  assert.equal(response.status,201);
+  const {id:copyId} = await response.json();
+  const path = '/api/itinerary?trip=' + copyId;
+  const copy = await (await send(path,{cookie})).json();
+  assert.equal(copy.ownsTrip,true);
+  assert.equal(copy.canEdit,true);
+  assert.equal(copy.visibility,'private');
+  assert.deepEqual(copy.tripData,{...editorChanges.tripData,title:'Shared itinerary（副本）'});
+  const list = await (await send('/api/trips',{cookie})).json();
+  assert.ok(list.trips.some(item => item.id === copyId && item.canManage && !item.hasShare));
+  assert.equal((await send(path,{cookie:admin})).status,404);
+  independentCopies.push({path,cookie,copy});
+}
 assert.equal((await changeCollaboration('public')).status,200);
-const observerTrips = await (await send('/api/trips',{cookie:observerCookie})).json();
-const publicCollaboration = observerTrips.trips.find(item => item.id === collaborationId);
+const explorerLogin = await send('/api/account',{method:'POST',body:{action:'login',email:'owner@example.test',password:'new456'}});
+assert.equal(explorerLogin.status,200);
+const explorerCookie = explorerLogin.headers.get('Set-Cookie').split(';')[0];
+const explorerTrips = await (await send('/api/trips',{cookie:explorerCookie})).json();
+const publicCollaboration = explorerTrips.trips.find(item => item.id === collaborationId);
 assert.equal(publicCollaboration.visibility,'public');
 assert.equal(publicCollaboration.shared,undefined);
+assert.equal((await copyCollaboration(explorerCookie)).status,404);
 assert.equal((await send(collaborationPath,{method:'PUT',cookie:observerCookie,body:editorChanges})).status,403);
 assert.deepEqual(await (await changeCollaboration('view')).json(),firstShare);
 assert.equal((await send(collaborationPath,{token:firstShare.token})).status,200);
@@ -442,6 +467,16 @@ assert.equal((await send(collaborationShare('link'),{cookie:collaboratorCookie})
 assert.equal((await send(collaborationPath,{token:firstShare.token})).status,404);
 assert.deepEqual(await (await send(collaborationShare('link'),{cookie:admin})).json(),{hasShare:false,token:null});
 assert.notEqual((await (await changeCollaboration('view')).json()).token,firstShare.token);
+assert.equal((await changeCollaboration('owner')).status,200);
+assert.equal((await copyCollaboration(collaboratorCookie)).status,404);
+for (const {path,cookie,copy} of independentCopies) {
+  assert.deepEqual(await (await send(path,{cookie})).json(),copy);
+}
+assert.equal((await send(collaborationPath,{method:'DELETE',cookie:admin})).status,204);
+assert.equal((await copyCollaboration(collaboratorCookie)).status,404);
+for (const {path,cookie,copy} of independentCopies) {
+  assert.deepEqual(await (await send(path,{cookie})).json(),copy);
+}
 
 const selfUpdate = await updateAccount(admin,{email:adminEmail,displayName:'Admin',password:'AdminChanged123'});
 assert.deepEqual(await selfUpdate.json(),{signInAgain:true});

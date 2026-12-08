@@ -414,11 +414,13 @@ const defaultStay = {
 };
 const detailsDialog = document.getElementById('trip-details-dialog');
 const stayDialog = document.getElementById('trip-stay');
+const stayList = document.getElementById('stay-list');
 for (const id of ['open-stay', 'nav-stay']) {
     document.getElementById(id).addEventListener('click', () => stayDialog.showModal());
 }
 const detailsForm = document.getElementById('trip-details-form');
 let editingDetails = '';
+let editingStayIndex;
 let tripDatePickers;
 let stayDatePickers;
 
@@ -561,7 +563,7 @@ reminderToggle.addEventListener('click', () => {
     const start = reminderCard.getBoundingClientRect().height;
     reminderAnimation?.cancel();
     reminderToggle.setAttribute('aria-expanded', String(!expanded));
-    reminderToggle.textContent = expanded ? '...更多' : '收合';
+    reminderToggle.textContent = expanded ? '顯示更多' : '收合';
     if (expanded) fitReminder();
     else reminderText.textContent = reminderContent;
     reminderCard.removeAttribute('data-resizing');
@@ -623,21 +625,37 @@ function displayStayDateTime(value) {
     return yearLabel + dateLabel + '（' + weekday + '）' + value.slice(11);
 }
 
-function openTripDetails(section) {
+function getStays() {
+    if (Array.isArray(tripData.stays)) return tripData.stays;
+    if (tripData.stay) return [tripData.stay];
+    return showTripExamples && usesOriginalTripDefaults() ? [defaultStay] : [];
+}
+
+function saveStays(stays) {
+    tripData.stays = stays;
+    delete tripData.stay;
+    detailsDialog.close();
+    saveCloudData();
+    renderAll();
+}
+
+function openTripDetails(section, stayIndex) {
     if (!syncReady || syncConflict || !canEdit || detailsDialog.open) return;
     editingDetails = section;
+    editingStayIndex = stayIndex;
     const isReminder = section === 'reminder';
-    const labels = {title: '旅程編輯', reminder: '編輯重要提醒', stay: '編輯住宿資訊'};
+    const labels = {title: '旅程編輯', reminder: '編輯重要提醒', stay: stayIndex === undefined ? '新增住宿' : '編輯住宿資訊'};
     document.getElementById('trip-details-title').textContent = labels[section];
     for (const name of Object.keys(labels)) {
         const fields = document.getElementById(name + '-fields');
         fields.hidden = fields.disabled = name !== section;
     }
     const stayDefaults = showTripExamples && usesOriginalTripDefaults() ? defaultStay : emptyStay;
-    const stay = tripData.stay ?? stayDefaults;
+    const stay = section === 'stay' ? getStays()[stayIndex] ?? emptyStay : emptyStay;
     const {departureDate, returnDate} = getTripDateRange();
+    document.getElementById('delete-stay').hidden = section !== 'stay' || stayIndex === undefined;
     document.getElementById('trip-date-error').hidden = true;
-    document.getElementById('stay-location-error').hidden = true;
+    document.getElementById('stay-error').hidden = true;
     const values = section === 'title' ? {tripTitle: tripData.title || defaultTripTitle, ...getTripDateRange()}
         : isReminder ? {reminder: tripData.reminder ?? (showTripExamples && usesOriginalTripDefaults() ? defaultReminder : '')} : {
         stayName: stay.name ?? '',
@@ -669,7 +687,19 @@ document.getElementById('add-trip-day').addEventListener('click', () => {
     tabs.scrollLeft = tabs.scrollWidth;
 });
 document.getElementById('edit-reminder').addEventListener('click', () => openTripDetails('reminder'));
-document.getElementById('edit-stay').addEventListener('click', () => openTripDetails('stay'));
+document.getElementById('add-stay').addEventListener('click', () => openTripDetails('stay'));
+stayList.addEventListener('click', event => {
+    const button = event.target.closest('[data-edit-stay]');
+    if (button) openTripDetails('stay', Number(button.dataset.editStay));
+});
+document.getElementById('delete-stay').addEventListener('click', () => {
+    if (!detailsDialog.open || editingDetails !== 'stay' || !syncReady || syncConflict || !canEdit) return;
+    const stays = getStays();
+    const stay = stays[editingStayIndex];
+    if (stay && confirm(`確定刪除「${stay.name || stay.address || '這筆住宿'}」？`)) {
+        saveStays(stays.filter((_, index) => index !== editingStayIndex));
+    }
+});
 document.getElementById('cancel-trip-details').addEventListener('click', () => detailsDialog.close());
 detailsForm.addEventListener('submit', event => {
     event.preventDefault();
@@ -697,15 +727,19 @@ detailsForm.addEventListener('submit', event => {
         const checkIn = value('checkIn').replace(' ', 'T');
         const checkOut = value('checkOut').replace(' ', 'T');
         const mapUrl = value('stayMapUrl');
-        if (!address && !mapUrl) {
-            const error = document.getElementById('stay-location-error');
-            error.textContent = '請填寫住宿地址或 Google 地圖網址。';
+        const message = !address && !mapUrl ? '請填寫住宿地址或 Google 地圖網址。'
+            : checkIn && checkOut && checkOut <= checkIn ? '退房時間須晚於入住時間。' : '';
+        if (message) {
+            const error = document.getElementById('stay-error');
+            error.textContent = message;
             error.hidden = false;
             return;
         }
         if (!checkIn || !checkOut) return;
-        tripData.stay = {name: value('stayName'), address, checkIn, checkOut,
-            ...(mapUrl || tripData.stay?.mapUrl ? {mapUrl} : {})};
+        const stays = getStays().slice();
+        stays[editingStayIndex ?? stays.length] = {name: value('stayName'), address, checkIn, checkOut, mapUrl};
+        saveStays(stays);
+        return;
     }
     detailsDialog.close();
     saveCloudData();
@@ -792,6 +826,42 @@ function renderTripDays() {
     renderedDateRange = range;
 }
 
+let renderedStayList;
+
+function renderStays(departureDate) {
+    const stays = getStays().map((stay, index) => ({stay, index,
+        checkIn: stayDateTimeValue(stay.checkIn, departureDate + 'T15:00')}));
+    stays.sort((a, b) => a.checkIn.localeCompare(b.checkIn));
+    const editable = syncReady && !syncConflict && canEdit;
+    const markup = stays.map(({stay, index}, position) => {
+        const address = stay.address === legacyStayAddress || stay.address === defaultStay.address
+            ? defaultStayMapAddress : stay.address;
+        const mapUrl = /^https?:\/\//i.test(stay.mapUrl || '') ? stay.mapUrl
+            : address && 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(address);
+        const name = stay.name || `住宿 ${position + 1}`;
+        return `<li class="rounded-[8px] border border-slate-200 p-3">
+            <div class="flex items-center justify-between gap-2">
+                <h3 class="min-w-0 break-words text-sm font-semibold text-slate-800">${escapeHtml(name)}</h3>
+                ${editable ? `<button type="button" data-edit-stay="${index}" aria-label="編輯${escapeHtml(name)}" class="ui-control ui-small dialog-button ui-action-edit shrink-0">編輯</button>` : ''}
+            </div>
+            <div class="mt-2 flex items-center gap-3">
+                <p class="min-w-0 flex-1 break-words text-sm text-slate-600">${escapeHtml(stay.address || (mapUrl ? '已設定地圖網址' : '尚未設定'))}</p>
+                ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" aria-label="開啟${escapeHtml(name)}地圖" class="ui-control ui-large inline-flex shrink-0 items-center gap-1.5 border border-orange-200 bg-orange-50 px-3 font-medium text-orange-800 hover:border-orange-300 hover:bg-orange-100"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> 地圖</a>` : ''}
+            </div>
+            <dl class="mt-2 grid gap-2 text-sm">
+                <div class="rounded-[8px] border border-[#8fc7e5] bg-sky-100 p-3"><dt class="mb-1 text-xs font-semibold text-sky-800">入住</dt><dd class="break-words font-bold text-sky-950">${escapeHtml(displayStayDateTime(stay.checkIn) || '—')}</dd></div>
+                <div class="rounded-[8px] border border-[#efbc8e] bg-[#ffeedc] p-3"><dt class="mb-1 text-xs font-semibold text-[#8a4519]">退房</dt><dd class="break-words font-bold text-[#5e2f14]">${escapeHtml(displayStayDateTime(stay.checkOut) || '—')}</dd></div>
+            </dl>
+        </li>`;
+    }).join('');
+    if (markup !== renderedStayList) {
+        stayList.innerHTML = markup;
+        renderedStayList = markup;
+    }
+    stayList.hidden = stays.length === 0;
+    document.getElementById('stay-empty').hidden = stays.length > 0;
+}
+
 function renderTripDetails() {
     const title = tripData.title || defaultTripTitle;
     const titleElement = document.getElementById('trip-header-title');
@@ -809,30 +879,15 @@ function renderTripDetails() {
     renderTripDays();
     const originalDefaults = showTripExamples && usesOriginalTripDefaults();
     const reminder = tripData.reminder ?? (originalDefaults ? defaultReminder : '');
-    const stay = tripData.stay ?? (originalDefaults ? defaultStay : emptyStay);
-    const stayName = document.getElementById('stay-name');
-    stayName.textContent = stay.name || '';
-    stayName.hidden = !stay.name;
     const nextReminder = reminder || '目前沒有提醒。';
     if (nextReminder !== reminderContent) {
         reminderContent = nextReminder;
         reminderText.textContent = reminderContent;
         reminderToggle.setAttribute('aria-expanded', 'false');
-        reminderToggle.textContent = '...更多';
+        reminderToggle.textContent = '顯示更多';
         fitReminder();
     }
-    document.getElementById('stay-check-in').textContent = displayStayDateTime(stay.checkIn) || '—';
-    document.getElementById('stay-check-out').textContent = displayStayDateTime(stay.checkOut) || '—';
-    const addressQuery = stay.address === legacyStayAddress || (originalDefaults && stay.address === defaultStay.address)
-        ? defaultStayMapAddress : stay.address;
-    const stayMap = document.getElementById('stay-map');
-    const mapUrl = /^https?:\/\//i.test(stay.mapUrl || '') ? stay.mapUrl
-        : addressQuery && 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addressQuery);
-    document.getElementById('stay-address').textContent = stay.address || (mapUrl ? '已設定地圖網址' : '尚未設定');
-    stayMap.classList.toggle('hidden', !mapUrl);
-    stayMap.classList.toggle('inline-flex', !!mapUrl);
-    if (mapUrl) stayMap.href = mapUrl;
-    else stayMap.removeAttribute('href');
+    renderStays(departureDate);
     document.getElementById('add-trip-day').disabled = !syncReady || syncConflict || !canEdit || returnDate === '9999-12-31';
 }
 
@@ -964,7 +1019,7 @@ async function initFirebase() {
         if (data.tripData) tripData = data.tripData;
         else if (canEdit && !useSheets && !githubHosted) {
             loadFromLocalStorage();
-            pendingSave = savedScheduleDays().some(day => getSchedule(day).ids.length) || !!tripData.dateRange || !!tripData.dates || !!tripData.customItems?.length || !!tripData.deletedItemIds?.length;
+            pendingSave = savedScheduleDays().some(day => getSchedule(day).ids.length) || !!tripData.dateRange || !!tripData.dates || !!tripData.customItems?.length || !!tripData.deletedItemIds?.length || !!tripData.stay || !!tripData.stays;
         }
         syncReady = true;
         renderInitialTrip(workspace);
@@ -1050,7 +1105,7 @@ function saveToLocalStorage() {
         localStorage.setItem('yilan_places', JSON.stringify({customItems:tripData.customItems || [], deletedItemIds:tripData.deletedItemIds || []}));
         const schedules = Object.fromEntries(savedScheduleDays().map(day => [day, tripData[day]]));
         localStorage.setItem('yilan_schedules', JSON.stringify(schedules));
-        localStorage.setItem('yilan_trip_details', JSON.stringify({title: tripData.title, dateRange: tripData.dateRange, dates: tripData.dates, reminder: tripData.reminder, stay: tripData.stay}));
+        localStorage.setItem('yilan_trip_details', JSON.stringify({title: tripData.title, dateRange: tripData.dateRange, dates: tripData.dates, reminder: tripData.reminder, stay: tripData.stay, stays: tripData.stays}));
         return true;
     } catch { return false; }
 }
@@ -1078,6 +1133,7 @@ function loadFromLocalStorage() {
     tripData.dateRange = details.dateRange;
     tripData.reminder = details.reminder;
     tripData.stay = details.stay;
+    tripData.stays = details.stays;
 }
 
 
@@ -1091,7 +1147,7 @@ function renderAll(animateEditMode = false) {
         const placeDialog = document.getElementById('place-dialog');
         if (placeDialog.open) placeDialog.close();
     }
-    for (const id of ['edit-trip-title', 'edit-reminder', 'edit-stay', 'edit-itinerary', 'add-place', 'add-trip-day']) {
+    for (const id of ['edit-trip-title', 'edit-reminder', 'add-stay', 'edit-itinerary', 'add-place', 'add-trip-day']) {
         const button = document.getElementById(id);
         button.hidden = !canEdit;
         if (id !== 'add-trip-day') button.disabled = !syncReady || syncConflict || !canEdit;

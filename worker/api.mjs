@@ -385,6 +385,26 @@ function isTripDate(value) {
   const date = new Date(value + 'T00:00:00Z');
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
+
+function validateStay(stay, previousMapUrl = '') {
+  if (!stay || typeof stay !== 'object' || Array.isArray(stay)) return 'Invalid stay';
+  const clean = {};
+  for (const [key, max] of Object.entries({name:100, address:300, checkIn:40, checkOut:40})) {
+    const value = stay[key] ?? (key === 'name' || key === 'address' ? '' : undefined);
+    if (typeof value !== 'string' || value.length > max) return 'Invalid stay';
+    clean[key] = value;
+  }
+  const mapUrl = stay.mapUrl === undefined ? previousMapUrl : stay.mapUrl;
+  if (typeof mapUrl !== 'string' || mapUrl.length > 2000) return 'Invalid stay map URL';
+  if (mapUrl) {
+    try { if (!['http:','https:'].includes(new URL(mapUrl).protocol)) throw Error(); }
+    catch { return 'Invalid stay map URL'; }
+    clean.mapUrl = mapUrl;
+  }
+  if (!clean.address.trim() && !clean.mapUrl) return 'Missing stay location';
+  return clean;
+}
+
 export async function api(request, env, {includeExample = true} = {}) {
   const url = new URL(request.url);
   const origin = request.headers.get('Origin');
@@ -467,13 +487,23 @@ async function handleTripRequest(request, env, url, origin, github, includeExamp
     if (url.searchParams.has('copy')) {
       const sourceId = url.searchParams.get('trip') ?? 'owner-itinerary';
       if (sourceId !== 'owner-itinerary' && !/^trip-[0-9a-f-]{36}$/.test(sourceId)) return json({error:'Invalid trip'}, 400);
-      const source = await env.DB.prepare('SELECT payload, revision FROM itineraries WHERE id = ?').bind(sourceId).first();
+      const copySource = `FROM itineraries AS source CROSS JOIN (SELECT ? AS accountId) AS viewer
+        WHERE source.id = ? AND coalesce(json_extract(source.payload, '$.deleted'), 0) = 0
+          AND (json_extract(source.payload, '$.accountId') = viewer.accountId OR (
+            json_extract(source.payload, '$.accountId') IS NOT NULL
+            AND coalesce(json_extract(source.payload, '$.visibility'), 'private') <> 'owner'
+            AND json_extract(source.payload, '$.share.digest') IS NOT NULL
+            AND (EXISTS (SELECT 1 FROM json_each(source.payload, '$.editors') WHERE key = viewer.accountId)
+              OR EXISTS (SELECT 1 FROM itineraries AS grant_record
+                WHERE grant_record.id = 'grant:' || viewer.accountId || ':' || source.id
+                  AND json_extract(grant_record.payload, '$.digest') = json_extract(source.payload, '$.share.digest')))
+          ))`;
+      const source = await env.DB.prepare(`SELECT source.payload, source.revision ${copySource}`).bind(account.id,sourceId).first();
+      if (!source) return json({error:'Trip not found'}, 404);
       const original = sourceId === 'owner-itinerary';
-      const data = source ? JSON.parse(source.payload) : null;
-      if (!data || data.deleted || data.accountId !== account.id) return json({error:'Trip not found'}, 404);
-      const {editLock, share, editors, ...copy} = data;
+      const {editLock, share, editors, ...copy} = JSON.parse(source.payload);
       const title = (copy.title || (original ? '宜蘭旅行' : '新旅程')).slice(0, 95).replace(/[\uD800-\uDBFF]$/, '');
-      const trip = {day1:empty, day2:empty, day3:empty, ...copy, title:title + '（副本）', visibility:'private'};
+      const trip = {day1:empty, day2:empty, day3:empty, ...copy, title:title + '（副本）', accountId:account.id, visibility:'private'};
       if (original) {
         trip.useOriginalDefaults = true;
         if (!trip.dateRange && !trip.dates) {
@@ -482,9 +512,8 @@ async function handleTripRequest(request, env, url, origin, github, includeExamp
         }
       }
       const result = await env.DB.prepare(`INSERT INTO itineraries (id,payload,revision)
-        SELECT ?,?,1 FROM itineraries WHERE id = ? AND revision = ? AND json_extract(payload, '$.accountId') = ?
-          AND coalesce(json_extract(payload, '$.deleted'), 0) = 0 ON CONFLICT(id) DO NOTHING`)
-        .bind(id,JSON.stringify(trip),sourceId,source.revision,account.id).run();
+        SELECT ?,?,1 ${copySource} AND source.revision = ? ON CONFLICT(id) DO NOTHING`)
+        .bind(id,JSON.stringify(trip),account.id,sourceId,source.revision).run();
       return result.meta.changes ? json({id}, 201) : json({error:'Conflict'}, 409);
     }
     const trip = {title:'新旅程', dateRange:{departureDate:today,returnDate:today}, day1:empty, day2:empty, day3:empty,
@@ -601,27 +630,25 @@ async function handleTripRequest(request, env, url, origin, github, includeExamp
     if (typeof title !== 'string' || !title.trim() || title.length > 100) return json({error:'Invalid title'}, 400);
     clean.title = title;
   }
-  const {reminder, stay} = data.tripData;
+  const {reminder, stay, stays} = data.tripData;
   if (reminder !== undefined) {
     if (typeof reminder !== 'string' || reminder.length > 2000) return json({error:'Invalid reminder'}, 400);
     clean.reminder = reminder;
   }
-  if (stay !== undefined) {
-    if (!stay || typeof stay !== 'object' || Array.isArray(stay)) return json({error:'Invalid stay'}, 400);
-    clean.stay = {};
-    for (const [key, max] of Object.entries({name:100, address:300, checkIn:40, checkOut:40})) {
-      const value = stay[key] ?? (key === 'name' || key === 'address' ? '' : undefined);
-      if (typeof value !== 'string' || value.length > max) return json({error:'Invalid stay'}, 400);
-      clean.stay[key] = value;
+  if (stays !== undefined) {
+    if (!Array.isArray(stays)) return json({error:'Invalid stays'}, 400);
+    clean.stays = [];
+    for (const item of stays) {
+      const validated = validateStay(item);
+      if (typeof validated === 'string') return json({error:validated}, 400);
+      clean.stays.push(validated);
     }
-    const mapUrl = stay.mapUrl === undefined ? stored?.stay?.mapUrl ?? '' : stay.mapUrl;
-    if (typeof mapUrl !== 'string' || mapUrl.length > 2000) return json({error:'Invalid stay map URL'}, 400);
-    if (mapUrl) {
-      try { if (!['http:','https:'].includes(new URL(mapUrl).protocol)) throw Error(); }
-      catch { return json({error:'Invalid stay map URL'}, 400); }
-      clean.stay.mapUrl = mapUrl;
-    }
-    if (!clean.stay.address.trim() && !clean.stay.mapUrl) return json({error:'Missing stay location'}, 400);
+  } else if (stored?.stays !== undefined) {
+    clean.stays = stored.stays;
+  } else if (stay !== undefined) {
+    const validated = validateStay(stay, stored?.stay?.mapUrl);
+    if (typeof validated === 'string') return json({error:validated}, 400);
+    clean.stay = validated;
   }
   if (dates !== undefined) {
     const days = ['day1','day2','day3'];
