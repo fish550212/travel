@@ -2,8 +2,11 @@ body {
     font-family: 'Noto Sans TC', 'Inter', sans-serif;
     font-size: 1.1rem; /* 文字放大 10% */
 }
-.custom-shadow {
-    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.03), 0 8px 10px -6px rgba(0, 0, 0, 0.03);
+.trip-section,
+#place-filters,
+.trip-content-card,
+.place-empty-state {
+    box-shadow: var(--trip-card-shadow);
 }
 @media (min-width: 640px) {
     .sm\:text-2xl {
@@ -73,7 +76,6 @@ dialog legend { color: rgb(71 85 105 / var(--tw-text-opacity, 1)); }
 
 .place-required-label { display: inline-flex; align-items: baseline; gap: .2rem; }
 .place-required-label > span { color: #be123c; }
-#place-edit-fields .ui-field::placeholder { color: #6b7b90; }
 #place-info-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #edit-itinerary:enabled:hover { color: #075985; }
 #edit-itinerary[aria-pressed="true"] { background-color: #0284c7; color: #fff; }

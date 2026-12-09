@@ -1778,7 +1778,7 @@ function renderItems(dataToRender) {
 
     if (dataToRender.length === 0) {
         container.innerHTML = `
-            <div class="bg-white rounded-[8px] p-8 text-center text-slate-400 shadow-xs border border-slate-200">
+            <div class="place-empty-state bg-white rounded-[8px] p-8 text-center text-slate-400 border border-slate-200">
                 <i class="fa-solid fa-face-meh text-3xl mb-2 text-slate-300"></i>
                 <p class="text-sm">沒有找到符合條件的項目</p>
             </div>
@@ -1795,7 +1795,7 @@ function renderItems(dataToRender) {
         const descriptionPreview = item.desc.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '').trim();
 
         const card = document.createElement('div');
-        card.className = "trip-content-card bg-white rounded-[8px] p-3 shadow-xs border border-slate-200";
+        card.className = "trip-content-card bg-white rounded-[8px] p-3 border border-slate-200";
         
         card.innerHTML = `
             <div class="flex items-start justify-between gap-4">
