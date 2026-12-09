@@ -144,6 +144,7 @@
                             <i class="fa-solid fa-eye-slash" aria-hidden="true"></i>
                         </button>
                     </div>
+                    <p id="account-new-password-hint" hidden>至少 8 個字元，且須同時包含英文字母與數字。</p>
                 </div>
                 <div id="account-confirm-field" hidden>
                     <label for="account-confirm-password">確認新密碼</label>
@@ -165,6 +166,38 @@
                 <button id="account-submit" class="ui-control ui-large dialog-button dialog-button-primary" name="action" value="login">登入</button>
             </div>
         </form>
+    </dialog>
+    <dialog id="admin-passkey-dialog" class="remove-dialog" aria-labelledby="admin-passkey-title">
+        <div class="dialog-layout">
+            <h2 id="admin-passkey-title" tabindex="-1" autofocus>管理員通行密鑰</h2>
+            <div class="dialog-body account-fields">
+                <p id="admin-passkey-status" class="dialog-status" role="status"></p>
+                <div id="admin-passkey-setup" hidden>
+                    <button id="admin-passkey-send" class="ui-control ui-large dialog-button ui-action-edit" type="button">寄送設定驗證碼</button>
+                    <label>電子郵件驗證碼<input id="admin-passkey-email-code" class="ui-control ui-large ui-field" autocomplete="one-time-code" maxlength="12"></label>
+                    <button id="admin-passkey-register" class="ui-control ui-large dialog-button dialog-button-primary" type="button">建立通行密鑰</button>
+                </div>
+                <div id="admin-passkey-activate" hidden>
+                    <label>備用碼<input id="admin-passkey-backup" class="ui-control ui-large ui-field" readonly></label>
+                    <p>請把備用碼存到密碼管理器。啟用後，備用碼只可使用一次。</p>
+                    <label>貼上已儲存的備用碼<input id="admin-passkey-confirm" class="ui-control ui-large ui-field" autocomplete="off" maxlength="32"></label>
+                    <div class="admin-passkey-actions">
+                        <button id="admin-passkey-enable" class="ui-control ui-large dialog-button dialog-button-primary" type="button">驗證並啟用</button>
+                        <button id="admin-passkey-restart" class="ui-control ui-large dialog-button ui-action-edit" type="button">重新設定</button>
+                    </div>
+                </div>
+                <div id="admin-passkey-challenge" hidden>
+                    <button id="admin-passkey-verify" class="ui-control ui-large dialog-button dialog-button-primary" type="button">使用通行密鑰驗證</button>
+                    <label>備用碼<input id="admin-passkey-recovery" class="ui-control ui-large ui-field" autocomplete="off" maxlength="32"></label>
+                    <button id="admin-passkey-recover" class="ui-control ui-large dialog-button ui-action-edit" type="button">使用備用碼</button>
+                </div>
+                <button id="admin-passkey-replace" class="ui-control ui-large dialog-button ui-action-edit" type="button" hidden>更換通行密鑰與備用碼</button>
+            </div>
+            <div class="dialog-actions">
+                <button class="ui-control ui-large dialog-button ui-action-edit dialog-close" type="button" data-close>關閉</button>
+                <button id="admin-passkey-continue" class="ui-control ui-large dialog-button dialog-button-primary" type="button" hidden>進入管理帳號</button>
+            </div>
+        </div>
     </dialog>
     <dialog id="manage-accounts-dialog" class="remove-dialog" aria-labelledby="manage-accounts-title">
         <div class="dialog-layout">
@@ -209,7 +242,7 @@
                 </label>
                 <label for="managed-account-password">密碼</label>
                 <div class="account-password-input">
-                    <input id="managed-account-password" name="password" type="password" minlength="6" maxlength="128" autocomplete="new-password" placeholder="輸入新密碼" aria-describedby="managed-account-password-hint" class="ui-control ui-large ui-field">
+                    <input id="managed-account-password" name="password" type="password" minlength="8" maxlength="128" pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,128}" autocomplete="new-password" placeholder="輸入新密碼" aria-describedby="managed-account-password-hint" class="ui-control ui-large ui-field">
                     <button id="toggle-managed-account-password" class="ui-control ui-small ui-square icon-button account-text-button" type="button" aria-controls="managed-account-password" aria-label="顯示密碼" title="顯示密碼">
                         <i class="fa-solid fa-eye-slash" aria-hidden="true"></i>
                     </button>

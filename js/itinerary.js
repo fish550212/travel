@@ -280,6 +280,15 @@ async function lookupPlaceMap(manual) {
     const current = () => version === placeLookupVersion && dialog.open && placeMapUrl.value.trim() === value;
     try {
         const response = await fetch('/api/maps-preview?url=' + encodeURIComponent(value));
+        if (!current()) return;
+        if (response.status === 401) {
+            showPlaceMapStatus('請重新登入後再查詢 Google 地圖。');
+            return;
+        }
+        if (response.status === 429) {
+            showPlaceMapStatus('地圖查詢太頻繁，請稍後再試。');
+            return;
+        }
         if (!response.ok) throw new Error('Lookup unavailable');
         const {name, location, type, hours, resolvedMapUrl} = await response.json();
         if (!current()) return;

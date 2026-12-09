@@ -1,3 +1,5 @@
+import {generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse} from '@simplewebauthn/server';
+
 const json = (body, status = 200) => Response.json(body, {status, headers: {'Cache-Control':'no-store'}});
 const githubOrigin = 'https://fish550212.github.io';
 
@@ -6,11 +8,19 @@ async function keyDigest(key) {
   return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-async function accountPasswordDigest(password, salt) {
+const legacyPasswordIterations = 100000;
+
+async function accountPasswordDigest(password, salt, iterations = legacyPasswordIterations) {
   const encode = value => new TextEncoder().encode(value);
   const key = await crypto.subtle.importKey('raw', encode(password), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({name:'PBKDF2',salt:encode(salt),iterations:100000,hash:'SHA-256'}, key, 256);
+  const bits = await crypto.subtle.deriveBits({name:'PBKDF2',salt:encode(salt),iterations,hash:'SHA-256'}, key, 256);
   return Array.from(new Uint8Array(bits), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function newPasswordDigest(password, env) {
+  const salt = crypto.randomUUID();
+  const passwordIterations = env.PASSWORD_HASH_ITERATIONS === 600000 ? 600000 : legacyPasswordIterations;
+  return {salt,digest:await accountPasswordDigest(password,salt,passwordIterations),passwordIterations};
 }
 const sessionCookie = 'yougo_session';
 const sessionSeconds = 7 * 24 * 60 * 60;
@@ -44,19 +54,24 @@ function validEmail(email) {
 function validAccountPassword(password) {
   return typeof password === 'string' && password.length >= 6 && password.length <= 128;
 }
+function validNewPassword(password) {
+  return validAccountPassword(password) && password.length >= 8 && /[A-Za-z]/.test(password) && /[0-9]/.test(password);
+}
 function validDisplayName(displayName) {
   return typeof displayName === 'string' && !!displayName.trim() && displayName.length <= 50;
 }
-async function currentAccount(request, db) {
+async function currentAccountSession(request, db) {
   const token = sessionId(request);
   if (!token) return null;
-  const row = await db.prepare('SELECT payload FROM itineraries WHERE id = ?').bind('session:' + await keyDigest(token)).first();
+  const sessionKey = 'session:' + await keyDigest(token);
+  const row = await db.prepare('SELECT payload FROM itineraries WHERE id = ?').bind(sessionKey).first();
   const session = row && JSON.parse(row.payload);
   if (!(session?.expires > Date.now())) return null;
-  const record = await db.prepare('SELECT payload FROM itineraries WHERE id = ?').bind(await accountKey(session.account.email)).first();
+  const accountId = await accountKey(session.account.email);
+  const record = await db.prepare('SELECT payload FROM itineraries WHERE id = ?').bind(accountId).first();
   const stored = record && JSON.parse(record.payload);
   return stored?.account.id === session.account.id &&
-    (stored.passwordVersion ?? null) === (session.passwordVersion ?? null) ? stored.account : null;
+    (stored.passwordVersion ?? null) === (session.passwordVersion ?? null) ? {sessionKey,session,accountId,record:stored} : null;
 }
 function accountCookie(url, token, seconds) {
   return `${sessionCookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${url.protocol === 'https:' ? '; Secure' : ''}`;
@@ -118,8 +133,9 @@ async function requestAccountReset(request, env, url, email) {
   return json({accepted:true}, 202);
 }
 
-async function finishAccountReset(request, db, url, {token,password}) {
-  if (!/^[a-f0-9-]{72}$/.test(typeof token === 'string' ? token : '') || !validAccountPassword(password)) {
+async function finishAccountReset(request, env, url, {token,password}) {
+  const db = env.DB;
+  if (!/^[a-f0-9-]{72}$/.test(typeof token === 'string' ? token : '') || !validNewPassword(password)) {
     return json({error:'Invalid reset details'}, 400);
   }
   if (!await belowAccountLimit(db, 'reset-completion-rate', 30)) return json({error:'Too many attempts'}, 429);
@@ -129,8 +145,7 @@ async function finishAccountReset(request, db, url, {token,password}) {
     AND json_extract(payload, '$.reset.digest') = ? AND json_extract(payload, '$.reset.expires') > ?`)
     .bind(digest,Date.now()).first();
   if (!row) return expired();
-  const salt = crypto.randomUUID();
-  const next = {salt,digest:await accountPasswordDigest(password,salt),passwordVersion:crypto.randomUUID(),reset:null};
+  const next = {...await newPasswordDigest(password,env),passwordVersion:crypto.randomUUID(),reset:null};
   const updated = await db.prepare(`UPDATE itineraries SET payload = json_patch(payload, ?) WHERE id = ?
     AND json_extract(payload, '$.reset.digest') = ? AND json_extract(payload, '$.reset.expires') > ?`)
     .bind(JSON.stringify(next),row.id,digest,Date.now()).run();
@@ -151,14 +166,13 @@ async function requestRegistration(env, url, email, password, displayName) {
   if (!canSendAccountEmail(env)) return json({error:'Email delivery unavailable'}, 503);
   const token = crypto.randomUUID() + crypto.randomUUID();
   const digest = await keyDigest(token);
-  const salt = crypto.randomUUID();
-  const passwordDigest = await accountPasswordDigest(password,salt);
+  const {salt,digest:passwordDigest,passwordIterations} = await newPasswordDigest(password,env);
   const now = Date.now();
   const pendingId = 'registration:' + id;
   const result = await db.prepare(`INSERT INTO itineraries (id,payload) VALUES (?,?)
     ON CONFLICT(id) DO UPDATE SET payload = excluded.payload
     WHERE json_extract(payload, '$.expires') <= ?`)
-    .bind(pendingId,JSON.stringify({email,digest,salt,passwordDigest,displayName,expires:now + resetDuration}),
+    .bind(pendingId,JSON.stringify({email,digest,salt,passwordDigest,passwordIterations,displayName,expires:now + resetDuration}),
       now + resetDuration - 60000).run();
   if (!result.meta.changes) return json({error:'Verification already requested'}, 409);
   const link = new URL('/#verify=' + token,url.origin);
@@ -184,11 +198,11 @@ async function verifyRegistration(request, db, url, {token,password}) {
   if (!await belowAccountLimit(db,'verification-account:' + pending.id,6)) {
     return json({error:'Too many attempts'},429);
   }
-  const {email,salt,passwordDigest,displayName} = JSON.parse(pending.payload);
-  if (!salt || await accountPasswordDigest(password,salt) !== passwordDigest) {
+  const {email,salt,passwordDigest,passwordIterations,displayName} = JSON.parse(pending.payload);
+  if (!salt || await accountPasswordDigest(password,salt,passwordIterations) !== passwordDigest) {
     return json({error:'Invalid registration password'}, 401);
   }
-  const record = {salt,digest:passwordDigest,account:{id:crypto.randomUUID(),email,displayName}};
+  const record = {salt,digest:passwordDigest,passwordIterations,account:{id:crypto.randomUUID(),email,displayName}};
   const result = await db.prepare(`INSERT INTO itineraries (id,payload)
     SELECT ?,? FROM itineraries WHERE id = ? AND json_extract(payload,'$.digest') = ?
     AND json_extract(payload,'$.expires') > ? ON CONFLICT(id) DO NOTHING`)
@@ -198,20 +212,20 @@ async function verifyRegistration(request, db, url, {token,password}) {
   return signInAccount(request, db, url, record, 201);
 }
 
-async function changeAccountPassword(request, db, url, account, {currentPassword,password}) {
+async function changeAccountPassword(request, env, url, account, {currentPassword,password}) {
+  const db = env.DB;
   if (!account) return json({error:'Sign-in required'}, 403);
-  if (!validAccountPassword(currentPassword) || !validAccountPassword(password)) {
+  if (!validAccountPassword(currentPassword) || !validNewPassword(password)) {
     return json({error:'Invalid credentials'}, 400);
   }
   const id = await accountKey(account.email);
   if (!await belowAccountLimit(db,'password-change:' + id,5)) return json({error:'Too many attempts'}, 429);
   const row = await db.prepare('SELECT payload FROM itineraries WHERE id = ?').bind(id).first();
   const record = row && JSON.parse(row.payload);
-  if (!record || await accountPasswordDigest(currentPassword,record.salt) !== record.digest) {
+  if (!record || await accountPasswordDigest(currentPassword,record.salt,record.passwordIterations) !== record.digest) {
     return json({error:'Invalid current password'}, 401);
   }
-  const salt = crypto.randomUUID();
-  const next = {salt,digest:await accountPasswordDigest(password,salt),passwordVersion:crypto.randomUUID(),reset:null};
+  const next = {...await newPasswordDigest(password,env),passwordVersion:crypto.randomUUID(),reset:null};
   const updated = await db.prepare("UPDATE itineraries SET payload = json_patch(payload, ?) WHERE id = ? AND json_extract(payload,'$.digest') = ?")
     .bind(JSON.stringify(next),id,record.digest).run();
   if (!updated.meta.changes) return json({error:'Invalid current password'}, 401);
@@ -237,8 +251,8 @@ async function accountRequest(request, env, url, origin, account) {
     return response;
   }
   if (data?.action === 'reset') return requestAccountReset(request, env, url, data.email);
-  if (data?.action === 'new-password') return finishAccountReset(request, db, url, data);
-  if (data?.action === 'change-password') return changeAccountPassword(request,db,url,account,data);
+  if (data?.action === 'new-password') return finishAccountReset(request, env, url, data);
+  if (data?.action === 'change-password') return changeAccountPassword(request,env,url,account,data);
   if (data?.action === 'change-name') {
     if (!account) return json({error:'Sign-in required'}, 403);
     if (!validDisplayName(data.displayName)) return json({error:'Invalid display name'}, 400);
@@ -257,6 +271,7 @@ async function accountRequest(request, env, url, origin, account) {
   if (!['login','register'].includes(action) || !validEmail(email) || !validAccountPassword(password)) {
     return json({error:'Invalid credentials'}, 400);
   }
+  if (action === 'register' && !validNewPassword(password)) return json({error:'Invalid new password'},400);
   const normalized = email.toLowerCase();
   if (!await belowSourceLimit(request,db,action,action === 'register' ? 10 : 60)) {
     return json({error:'Too many attempts'},429);
@@ -273,15 +288,178 @@ async function accountRequest(request, env, url, origin, account) {
   const row = await db.prepare('SELECT payload FROM itineraries WHERE id = ?').bind(id).first();
   const record = row && JSON.parse(row.payload);
   const salt = record?.salt ?? crypto.randomUUID();
-  const digest = await accountPasswordDigest(password, salt);
+  const iterations = record ? record.passwordIterations ?? legacyPasswordIterations : env.PASSWORD_HASH_ITERATIONS;
+  const digest = await accountPasswordDigest(password, salt, iterations);
   if (!record || record.digest !== digest) {
     return json({error:'Invalid credentials'}, 401);
+  }
+  if (env.PASSWORD_HASH_ITERATIONS === 600000 && (record.passwordIterations ?? legacyPasswordIterations) < 600000) {
+    const next = await newPasswordDigest(password,env);
+    await db.prepare(`UPDATE itineraries SET payload = json_patch(payload, ?)
+      WHERE id = ? AND json_extract(payload, '$.digest') = ?`).bind(JSON.stringify(next),id,record.digest).run();
   }
   return signInAccount(request, db, url, record);
 }
 
-async function manageAccounts(request, db, url, origin, account) {
+function hasAdminVerification(auth, url) {
+  const verified = auth.session.adminVerified;
+  return verified?.origin === url.origin && verified.credentialId === auth.record.adminPasskey?.id && verified.expires > Date.now();
+}
+
+const adminChallengeDuration = 5 * 60_000;
+const adminActivationDuration = 30 * 60_000;
+const adminVerificationDuration = 15 * 60_000;
+const adminPasskeyTimeout = 30_000;
+
+function canActivateAdminPasskey(candidate, url) {
+  if (candidate?.rpID !== url.hostname) return false;
+  // Pending registrations created before the longer activation window used the challenge expiry.
+  const deadline = candidate.activationExpires ?? candidate.expires - adminChallengeDuration + adminActivationDuration;
+  return deadline > Date.now();
+}
+
+async function grantAdminVerification(db, auth, url, credentialId) {
+  await db.prepare(`UPDATE itineraries SET payload = json_set(json_remove(payload, '$.adminCandidate'), '$.adminVerified', json(?))
+    WHERE id = ?`).bind(JSON.stringify({origin:url.origin,credentialId,expires:Date.now() + adminVerificationDuration}),auth.sessionKey).run();
+}
+
+async function adminPasskeyRequest(request, env, url, origin, auth) {
+  if (!canManageAccounts(auth?.record.account)) return json({error:'Administrator access required'},403);
+  const db = env.DB;
+  const passkey = auth.record.adminPasskey;
+  const {adminCandidate:candidate, adminChallenge:challenge, adminSetup:setup} = auth.session;
+  const sameSite = !passkey || passkey.rpID === url.hostname;
+  if (request.method === 'GET') return json({enabled:!!passkey,sameSite,verified:hasAdminVerification(auth,url),
+    pendingActivation:sameSite && canActivateAdminPasskey(candidate,url)});
+  if (request.method !== 'POST') return json({error:'Method not allowed'},405);
+  if (origin !== url.origin || !sameSite) return json({error:'Invalid origin'},403);
+  if (!await belowAccountLimit(db,'admin-passkey:' + auth.accountId,15)) return json({error:'Too many attempts'},429);
+  const body = await request.text();
+  if (body.length > 24000) return json({error:'Too large'},413);
+  let data;
+  try { data = JSON.parse(body); } catch { return json({error:'Invalid JSON'},400); }
+  const action = data?.action;
+
+  if (action === 'send-code') {
+    if (passkey) return json({error:'Passkey already enabled'},409);
+    if (!canSendAccountEmail(env)) return json({error:'Email delivery unavailable'},503);
+    if (!await belowAccountLimit(db,'admin-passkey-email:' + auth.accountId,2)) return json({error:'Too many attempts'},429);
+    const code = crypto.randomUUID().replaceAll('-','').slice(0,12);
+    const next = {digest:await keyDigest(code),origin:url.origin,expires:Date.now() + adminChallengeDuration};
+    await db.prepare(`UPDATE itineraries SET payload = json_set(json_remove(payload, '$.adminCandidate', '$.adminChallenge'), '$.adminSetup', json(?))
+      WHERE id = ?`).bind(JSON.stringify(next),auth.sessionKey).run();
+    try {
+      await sendAccountEmail(env,auth.record.account.email,'魚你同行｜設定管理員通行密鑰',
+        '通行密鑰設定驗證碼為 ' + code + '，五分鐘內有效。');
+    } catch { return json({error:'Email delivery unavailable'},503); }
+    return json({sent:true});
+  }
+
+  if (action === 'recover') {
+    if (!passkey?.recoveryDigest || !/^[a-f0-9]{32}$/.test(data.code ?? '') ||
+        await keyDigest(data.code) !== passkey.recoveryDigest) return json({error:'Invalid recovery code'},403);
+    const used = await db.prepare(`UPDATE itineraries SET payload = json_remove(payload, '$.adminPasskey.recoveryDigest')
+      WHERE id = ? AND json_extract(payload, '$.adminPasskey.id') = ? AND json_extract(payload, '$.adminPasskey.recoveryDigest') = ?`)
+      .bind(auth.accountId,passkey.id,passkey.recoveryDigest).run();
+    if (!used.meta.changes) return json({error:'Invalid recovery code'},403);
+    await grantAdminVerification(db,auth,url,passkey.id);
+    return json({verified:true});
+  }
+
+  if (action === 'register-options' || action === 'verify-options') {
+    const registering = action === 'register-options';
+    const activating = !registering && data.activate === true;
+    const credential = activating ? candidate : passkey;
+    if (registering) {
+      if (passkey ? !hasAdminVerification(auth,url) : setup?.origin !== url.origin || setup.expires <= Date.now() ||
+          !/^[a-f0-9]{12}$/.test(data.code ?? '') || await keyDigest(data.code) !== setup.digest) {
+        return json({error:'Passkey setup authorization required'},403);
+      }
+    } else if (activating && !canActivateAdminPasskey(credential,url)) {
+      return json({error:'Passkey activation expired'},409);
+    } else if (!credential || credential.rpID !== url.hostname) {
+      return json({error:'Passkey unavailable'},409);
+    }
+    const options = registering
+      ? await generateRegistrationOptions({rpName:'YouGo 魚你同行',rpID:url.hostname,userName:auth.record.account.email,
+          userID:new TextEncoder().encode(auth.record.account.id),attestationType:'none',
+          authenticatorSelection:{residentKey:'preferred',userVerification:'required'},
+          excludeCredentials:passkey ? [{id:passkey.id}] : [],supportedAlgorithmIDs:[-7,-257],timeout:adminPasskeyTimeout})
+      : await generateAuthenticationOptions({rpID:url.hostname,userVerification:'required',allowCredentials:[{id:credential.id}],
+          timeout:adminPasskeyTimeout});
+    const next = JSON.stringify({value:options.challenge,origin:url.origin,expires:Date.now() + adminChallengeDuration,
+      setupDigest:registering && !passkey ? setup.digest : undefined,
+      purpose:registering ? 'register' : activating ? 'activate' : 'verify',credentialId:registering ? passkey?.id : credential.id});
+    const payload = registering ? "json_remove(payload, '$.adminCandidate')" : 'payload';
+    const updated = await db.prepare(`UPDATE itineraries SET payload = json_set(${payload}, '$.adminChallenge', json(?))
+      WHERE id = ?${registering && !passkey ? " AND json_extract(payload, '$.adminSetup.digest') = ?" : ''}`)
+      .bind(next,auth.sessionKey,...(registering && !passkey ? [setup.digest] : [])).run();
+    return updated.meta.changes ? json({options}) : json({error:'Passkey setup expired'},409);
+  }
+
+  if (!['register','verify'].includes(action) || !data.credential || challenge?.origin !== url.origin ||
+      challenge.expires <= Date.now() || (action === 'register') !== (challenge.purpose === 'register')) {
+    return json({error:'Passkey challenge expired'},409);
+  }
+  const consumed = await db.prepare(`UPDATE itineraries SET payload = json_remove(payload, '$.adminChallenge')
+    WHERE id = ? AND json_extract(payload, '$.adminChallenge.value') = ?`).bind(auth.sessionKey,challenge.value).run();
+  if (!consumed.meta.changes) return json({error:'Passkey challenge expired'},409);
+  const expectations = {response:data.credential,expectedChallenge:challenge.value,expectedOrigin:url.origin,
+    expectedRPID:url.hostname,requireUserVerification:true};
+
+  if (action === 'register') {
+    if ((passkey?.id ?? null) !== (challenge.credentialId ?? null) || (passkey && !hasAdminVerification(auth,url))) {
+      return json({error:'Passkey setup authorization required'},403);
+    }
+    let verification;
+    try { verification = await verifyRegistrationResponse(expectations); }
+    catch { return json({error:'Passkey verification failed'},403); }
+    if (!verification.verified) return json({error:'Passkey verification failed'},403);
+    const {id,publicKey,counter} = verification.registrationInfo.credential;
+    const recoveryCode = crypto.randomUUID().replaceAll('-','');
+    const next = {id,publicKey:btoa(String.fromCharCode(...publicKey)),counter,rpID:url.hostname,
+      recoveryDigest:await keyDigest(recoveryCode),previousId:passkey?.id ?? null,activationExpires:Date.now() + adminActivationDuration};
+    const saved = await db.prepare(`UPDATE itineraries SET payload = json_set(json_remove(payload, '$.adminSetup'), '$.adminCandidate', json(?))
+      WHERE id = ? AND (? IS NULL OR (json_extract(payload, '$.adminSetup.digest') = ? AND json_extract(payload, '$.adminSetup.expires') > ?))`)
+      .bind(JSON.stringify(next),auth.sessionKey,challenge.setupDigest ?? null,challenge.setupDigest ?? null,Date.now()).run();
+    if (!saved.meta.changes) return json({error:'Passkey setup expired'},409);
+    return json({recoveryCode});
+  }
+
+  const activating = challenge.purpose === 'activate';
+  const credential = activating ? candidate : passkey;
+  if (!credential || credential.id !== challenge.credentialId || credential.rpID !== url.hostname) {
+    return json({error:'Passkey challenge expired'},409);
+  }
+  if (activating && !canActivateAdminPasskey(candidate,url)) return json({error:'Passkey activation expired'},409);
+  if (activating && (!/^[a-f0-9]{32}$/.test(data.code ?? '') || await keyDigest(data.code) !== candidate.recoveryDigest)) {
+    return json({error:'Invalid recovery code'},403);
+  }
+  let verification;
+  try {
+    verification = await verifyAuthenticationResponse({...expectations,credential:{id:credential.id,counter:credential.counter,
+      publicKey:Uint8Array.from(atob(credential.publicKey),char => char.charCodeAt(0))}});
+  } catch { return json({error:'Passkey verification failed'},403); }
+  if (!verification.verified) return json({error:'Passkey verification failed'},403);
+  const counter = verification.authenticationInfo.newCounter;
+  const updated = activating
+    ? await db.prepare(`UPDATE itineraries SET payload = json_set(payload, '$.adminPasskey', json(?))
+      WHERE id = ? AND json_extract(payload, '$.adminPasskey.id') IS ? AND json_extract(payload, '$.passwordVersion') IS ?`)
+      .bind(JSON.stringify({id:credential.id,publicKey:credential.publicKey,rpID:credential.rpID,recoveryDigest:credential.recoveryDigest,counter}),
+        auth.accountId,credential.previousId,auth.record.passwordVersion ?? null).run()
+    : await db.prepare(`UPDATE itineraries SET payload = json_set(payload, '$.adminPasskey.counter', ?)
+      WHERE id = ? AND json_extract(payload, '$.adminPasskey.id') = ? AND json_extract(payload, '$.adminPasskey.counter') = ?`)
+      .bind(counter,auth.accountId,credential.id,credential.counter).run();
+  if (!updated.meta.changes) return json({error:'Passkey challenge expired'},409);
+  await grantAdminVerification(db,auth,url,credential.id);
+  return json({verified:true});
+}
+
+async function manageAccounts(request, env, url, origin, auth) {
+  const db = env.DB;
+  const account = auth?.record.account;
   if (!canManageAccounts(account)) return json({error:'Administrator access required'}, 403);
+  if (auth.record.adminPasskey && !hasAdminVerification(auth,url)) return json({error:'Passkey verification required'},403);
   if (request.method === 'GET') {
     const {total} = await db.prepare('SELECT count(*) AS total FROM itineraries WHERE id GLOB ?').bind('account:*').first();
     const pageCount = Math.max(1, Math.ceil(total / accountsPerPage));
@@ -304,6 +482,7 @@ async function manageAccounts(request, db, url, origin, account) {
   if (!validEmail(email)) return json({error:'Invalid account details'}, 400);
   if (request.method === 'DELETE') {
     if (typeof id !== 'string' || !id || id.length > 128) return json({error:'Invalid account details'}, 400);
+    if (email.toLowerCase() === accountAdminEmail) return json({error:'Administrator account cannot be deleted'},403);
     const removed = await db.prepare(`DELETE FROM itineraries WHERE id = ?
       AND json_extract(payload, '$.account.id') = ?`).bind(await accountKey(email),id).run();
     if (!removed.meta.changes) return json({error:'Account not found'}, 404);
@@ -313,14 +492,13 @@ async function manageAccounts(request, db, url, origin, account) {
     return response;
   }
   if (!validDisplayName(displayName) ||
-      ((action === 'create' || password !== undefined) && !validAccountPassword(password))) {
+      ((action === 'create' || password !== undefined) && !validNewPassword(password))) {
     return json({error:'Invalid account details'}, 400);
   }
   if (action === 'create') {
-    const salt = crypto.randomUUID();
     const record = {
       account:{id:crypto.randomUUID(),email:email.toLowerCase(),displayName:displayName.trim()},
-      salt,digest:await accountPasswordDigest(password,salt)
+      ...await newPasswordDigest(password,env)
     };
     const inserted = await db.prepare('INSERT INTO itineraries (id,payload) VALUES (?,?) ON CONFLICT(id) DO NOTHING')
       .bind(await accountKey(email),JSON.stringify(record)).run();
@@ -329,9 +507,8 @@ async function manageAccounts(request, db, url, origin, account) {
   }
   const patch = {account:{displayName:displayName.trim()}};
   if (password !== undefined) {
-    const salt = crypto.randomUUID();
     Object.assign(patch, {
-      salt,digest:await accountPasswordDigest(password,salt),passwordVersion:crypto.randomUUID(),reset:null
+      ...await newPasswordDigest(password,env),passwordVersion:crypto.randomUUID(),reset:null
     });
   }
   const updated = await db.prepare('UPDATE itineraries SET payload = json_patch(payload, ?) WHERE id = ?')
@@ -405,7 +582,7 @@ function validateStay(stay, previousMapUrl = '') {
   return clean;
 }
 
-export async function api(request, env, {includeExample = true} = {}) {
+export async function api(request, env, {includeExample = true, mapsPreview} = {}) {
   const url = new URL(request.url);
   const origin = request.headers.get('Origin');
   const github = origin === githubOrigin && ['/api/trips','/api/itinerary'].includes(url.pathname);
@@ -416,17 +593,30 @@ export async function api(request, env, {includeExample = true} = {}) {
       'Vary':'Origin'
     }});
   }
-  const response = await handleTripRequest(request, env, url, origin, github, includeExample);
+  const response = await handleTripRequest(request, env, url, origin, github, includeExample, mapsPreview);
   response.headers.set('Vary', 'Origin');
   if (github) response.headers.set('Access-Control-Allow-Origin', githubOrigin);
   return response;
 }
 
-async function handleTripRequest(request, env, url, origin, github, includeExample) {
+async function handleTripRequest(request, env, url, origin, github, includeExample, mapsPreview) {
   if (!env.DB) return json({error:'Storage unavailable'}, 503);
-  const account = github ? null : await currentAccount(request, env.DB);
+  const auth = github ? null : await currentAccountSession(request, env.DB);
+  const account = auth?.record.account ?? null;
+  if (url.pathname === '/api/maps-preview') {
+    if (request.method !== 'GET') return json({error:'Method not allowed'}, 405);
+    if (!account) return json({error:'Sign-in required'}, 401);
+    if (!mapsPreview) return json({error:'Map lookup unavailable'}, 503);
+    if (!await belowAccountLimit(env.DB, 'maps-preview-account:' + account.id, 15)) {
+      const response = json({error:'Too many map lookups'}, 429);
+      response.headers.set('Retry-After', '60');
+      return response;
+    }
+    return mapsPreview(url);
+  }
   if (url.pathname === '/api/account') return accountRequest(request, env, url, origin, account);
-  if (url.pathname === '/api/admin/accounts') return manageAccounts(request, env.DB, url, origin, account);
+  if (url.pathname === '/api/admin/passkey') return adminPasskeyRequest(request, env, url, origin, auth);
+  if (url.pathname === '/api/admin/accounts') return manageAccounts(request, env, url, origin, auth);
   if (url.pathname === '/api/trips') {
     if (request.method === 'GET') {
       const {results} = await env.DB.prepare(`WITH viewer(account_id) AS (VALUES (?)),

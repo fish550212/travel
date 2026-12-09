@@ -1,5 +1,5 @@
 ﻿import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash, pbkdf2Sync} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {api} from '../worker/api.mjs';
@@ -22,7 +22,7 @@ function send(path, {method = 'GET', cookie, token, body, from = origin} = {}) {
   return api(new Request(origin + path, {method,headers,body:body && JSON.stringify(body)}),
     env, {includeExample:false});
 }
-const password = 'test12';
+const password = 'test1234';
 const nativeFetch = globalThis.fetch;
 let registrationLink;
 env.YILAN_RESEND_API_KEY = 'test-key';
@@ -76,6 +76,38 @@ async function signIn(action, email) {
 const owner = await signIn('register','owner@example.test');
 const other = await signIn('register','other@example.test');
 const login = await signIn('login','OWNER@example.test');
+
+const mapUrl = 'https://maps.app.goo.gl/example';
+let mapLookups = 0;
+const requestMapPreview = cookie => api(new Request(origin + '/api/maps-preview?url=' + encodeURIComponent(mapUrl),
+  {headers:cookie ? {Cookie:cookie} : {}}),env,{mapsPreview(url) {
+    assert.equal(url.searchParams.get('url'),mapUrl);
+    mapLookups++;
+    return Response.json({name:'Test place'});
+  }});
+const realMapNow = Date.now;
+let mapNow = realMapNow();
+Date.now = () => mapNow;
+try {
+  assert.equal((await requestMapPreview()).status,401);
+  assert.equal(mapLookups,0);
+  const allowed = await Promise.all(Array.from({length:15}, () => requestMapPreview(owner)));
+  assert.ok(allowed.every(response => response.status === 200));
+  assert.deepEqual(await allowed[0].json(),{name:'Test place'});
+  const limited = await requestMapPreview(login);
+  assert.equal(limited.status,429);
+  assert.equal(limited.headers.get('Retry-After'),'60');
+  assert.equal(mapLookups,15);
+  assert.equal((await requestMapPreview(other)).status,200);
+  mapNow += 60_000;
+  assert.equal((await requestMapPreview(owner)).status,200);
+  mapNow += 8 * 24 * 60 * 60 * 1000;
+  assert.equal((await requestMapPreview(owner)).status,401);
+  assert.equal(mapLookups,17);
+} finally {
+  Date.now = realMapNow;
+}
+
 assert.equal((await send('/api/account',{method:'POST',cookie:login,from:'https://other.example',
   body:{action:'logout'}})).status,403);
 assert.equal((await send('/api/trips',{method:'POST'})).status,403);
@@ -240,12 +272,12 @@ try {
   assert.equal((await requestReset('owner@example.test')).status,429);
   assert.equal(messages.length,1);
   assert.equal((await setPassword(token,'short')).status,400);
-  assert.equal((await setPassword(crypto.randomUUID() + crypto.randomUUID(),'new123')).status,410);
-  const attempts = await Promise.all([setPassword(token,'new123'),setPassword(token,'new123')]);
+  assert.equal((await setPassword(crypto.randomUUID() + crypto.randomUUID(),'new12345')).status,410);
+  const attempts = await Promise.all([setPassword(token,'new12345'),setPassword(token,'new12345')]);
   assert.deepEqual(attempts.map(response => response.status).sort(),[200,410]);
   assert.equal((await (await send(resetPath,{cookie:owner})).json()).account,null);
   assert.equal((await send(resetPath,{method:'POST',body:{action:'login',email:'owner@example.test',password}})).status,401);
-  const fresh = await send(resetPath,{method:'POST',body:{action:'login',email:'owner@example.test',password:'new123'}});
+  const fresh = await send(resetPath,{method:'POST',body:{action:'login',email:'owner@example.test',password:'new12345'}});
   assert.equal(fresh.status,200);
   assert.equal((await fresh.json()).account.id,ownerAccount.id);
   assert.equal((await requestReset('other@example.test')).status,202);
@@ -253,7 +285,7 @@ try {
   const expiredToken = new URLSearchParams(expiredLink.hash.slice(1)).get('reset');
   db.prepare("UPDATE itineraries SET payload = json_set(payload, '$.reset.expires', 0) WHERE json_extract(payload, '$.account.email') = ?")
     .run('other@example.test');
-  assert.equal((await setPassword(expiredToken,'new123')).status,410);
+  assert.equal((await setPassword(expiredToken,'new12345')).status,410);
   rejectMail = true;
   assert.equal((await requestReset('other@example.test')).status,503);
   rejectMail = false;
@@ -261,12 +293,12 @@ try {
   assert.equal((await requestReset('other@example.test')).status,429);
   const freshCookie = fresh.headers.get('Set-Cookie').split(';')[0];
   const change = currentPassword => send(resetPath,{method:'POST',cookie:freshCookie,body:{
-    action:'change-password',currentPassword,password:'new456'
+    action:'change-password',currentPassword,password:'new45678'
   }});
   assert.equal((await change('wrong12')).status,401);
-  assert.equal((await change('new123')).status,200);
+  assert.equal((await change('new12345')).status,200);
   assert.equal((await (await send(resetPath,{cookie:freshCookie})).json()).account,null);
-  assert.equal((await send(resetPath,{method:'POST',body:{action:'login',email:'owner@example.test',password:'new456'}})).status,200);
+  assert.equal((await send(resetPath,{method:'POST',body:{action:'login',email:'owner@example.test',password:'new45678'}})).status,200);
   const realNow = Date.now;
   const fixedNow = realNow();
   Date.now = () => fixedNow;
@@ -276,7 +308,7 @@ try {
       assert.equal((await attempt('limited@example.test','wrong12')).status,401);
     }
     assert.equal((await attempt('LIMITED@example.test','wrong12')).status,429);
-    assert.equal((await attempt('owner@example.test','new456')).status,200);
+    assert.equal((await attempt('owner@example.test','new45678')).status,200);
   } finally {
     Date.now = realNow;
   }
@@ -440,7 +472,7 @@ for (const cookie of [collaboratorCookie, observerCookie]) {
   independentCopies.push({path,cookie,copy});
 }
 assert.equal((await changeCollaboration('public')).status,200);
-const explorerLogin = await send('/api/account',{method:'POST',body:{action:'login',email:'owner@example.test',password:'new456'}});
+const explorerLogin = await send('/api/account',{method:'POST',body:{action:'login',email:'owner@example.test',password:'new45678'}});
 assert.equal(explorerLogin.status,200);
 const explorerCookie = explorerLogin.headers.get('Set-Cookie').split(';')[0];
 const explorerTrips = await (await send('/api/trips',{cookie:explorerCookie})).json();
@@ -487,10 +519,34 @@ const freshAdmin = await send('/api/account',{method:'POST',body:{
 }});
 const freshAdminSession = freshAdmin.headers.get('Set-Cookie').split(';')[0];
 const selfDeletion = await deleteAccount(freshAdminSession,{email:adminEmail,id:adminRecord.account.id});
-assert.equal(selfDeletion.status,200);
-assert.deepEqual(await selfDeletion.json(),{signInAgain:true});
-assert.match(selfDeletion.headers.get('Set-Cookie'),/Max-Age=0/);
-assert.equal((await send(adminPath,{cookie:freshAdminSession})).status,403);
+assert.equal(selfDeletion.status,403);
+assert.equal((await send(adminPath,{cookie:freshAdminSession})).status,200);
+assert.equal((await send('/api/admin/passkey',{cookie:explorerCookie})).status,403);
+assert.deepEqual(await (await send('/api/admin/passkey',{cookie:freshAdminSession})).json(),
+  {enabled:false,sameSite:true,verified:false,pendingActivation:false});
+
+for (const weakPassword of ['Short12','longpassword','12345678']) {
+  const response = await send('/api/account',{method:'POST',body:{
+    action:'register',email:'unsafe@example.test',displayName:'Unsafe password test',password:weakPassword
+  }});
+  assert.equal(response.status,400);
+}
+const legacyEmail = 'legacy-password@example.test';
+const legacySalt = 'test-legacy-salt';
+const legacyPassword = 'old123';
+const legacyDigest = pbkdf2Sync(legacyPassword,legacySalt,100000,32,'sha256').toString('hex');
+const legacyAccountId = accountKey(legacyEmail);
+insertAccount.run(legacyAccountId,JSON.stringify({
+  salt:legacySalt,digest:legacyDigest,account:{id:crypto.randomUUID(),email:legacyEmail,displayName:'Legacy password'}
+}));
+env.PASSWORD_HASH_ITERATIONS = 600000;
+const legacyLogin = () => send('/api/account',{method:'POST',body:{action:'login',email:legacyEmail,password:legacyPassword}});
+assert.equal((await legacyLogin()).status,200);
+const upgraded = JSON.parse(db.prepare('SELECT payload FROM itineraries WHERE id = ?').get(legacyAccountId).payload);
+assert.equal(upgraded.passwordIterations,600000);
+assert.notEqual(upgraded.salt,legacySalt);
+assert.equal(upgraded.digest,pbkdf2Sync(legacyPassword,upgraded.salt,600000,32,'sha256').toString('hex'));
+assert.equal((await legacyLogin()).status,200);
 
 db.close();
 console.log('Passed account registration, login, logout, trip isolation, sharing, password reset and account administration.');

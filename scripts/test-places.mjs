@@ -54,6 +54,7 @@ const document = {hidden:false,getElementById(id){if (!nodes.has(id)) nodes.set(
 let cloud = null, revision = 0;
 let cloudSupportsHours = true;
 let mobileViewport = false;
+let mapLookupStatus = 200;
 const storage = new Map();
 const context = vm.createContext({document,URL,URLSearchParams,window:{addEventListener(){},matchMedia(query){
   return {get matches(){return query === '(width < 1024px)' && mobileViewport;},addEventListener(){}};
@@ -62,6 +63,7 @@ const context = vm.createContext({document,URL,URLSearchParams,window:{addEventL
   FormData:class {constructor(form){return Object.entries(form.values);}},
   fetch:async (url,options={}) => {
     if (url.startsWith('/api/maps-preview?')) {
+      if (mapLookupStatus !== 200) return new Response(null,{status:mapLookupStatus});
       const requestedUrl = new URLSearchParams(url.split('?')[1]).get('url');
       if (requestedUrl === replacementMapUrl) return Response.json(replacementPreview);
       assert.equal(requestedUrl,shortMapUrl);
@@ -115,6 +117,13 @@ assert.equal(mapField.value,longMapUrl);
 assert.equal(document.getElementById('field-name').value,'測試店家');
 assert.equal(placeAddress.value,'');
 mapField.value = shortMapUrl;
+for (const [code, message] of [[401,'請重新登入後再查詢 Google 地圖。'],[429,'地圖查詢太頻繁，請稍後再試。']]) {
+  mapLookupStatus = code;
+  await run('lookupPlaceMap(true)');
+  assert.equal(document.getElementById('place-map-status').textContent,message);
+  assert.equal(mapField.value,shortMapUrl);
+}
+mapLookupStatus = 200;
 const staleMapLookup = run('lookupPlaceMap(false)');
 mapField.value = 'https://www.google.com/maps/place/newer';
 mapField.listeners.input();

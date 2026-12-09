@@ -22,7 +22,7 @@ function send(path, {method = 'GET', cookie, from = origin, body, headers = {}} 
   }), env);
 }
 const email = 'creator@example.test';
-const password = 'test12';
+const password = 'test1234';
 env.YILAN_RESEND_API_KEY = 'test-key';
 env.YILAN_RESET_FROM = 'reset@example.test';
 const nativeFetch = globalThis.fetch;

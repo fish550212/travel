@@ -1,0 +1,10 @@
+{
+  "name": "yougo-travel",
+  "private": true,
+  "dependencies": {
+    "@simplewebauthn/server": "14.2.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

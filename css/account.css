@@ -23,6 +23,17 @@
 }
 .account-fields .ui-field { width: 100%; }
 .account-fields [hidden] { display: none; }
+#admin-passkey-dialog .dialog-body,
+#admin-passkey-dialog .dialog-body > div:not([hidden]) {
+    display: grid;
+    align-content: start;
+    gap: 8px;
+}
+#admin-passkey-dialog .dialog-body :is(p, label) { margin-block: 0; }
+#admin-passkey-dialog .dialog-body p:empty { display: none; }
+#admin-passkey-dialog .dialog-body label { gap: 8px; }
+#admin-passkey-dialog .dialog-body button { justify-self: start; }
+.admin-passkey-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .page-header-inner {
     --page-header-padding: .75rem;
     position: relative;

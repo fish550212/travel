@@ -28,6 +28,7 @@ function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
     const confirmPassword = accountForm.elements.namedItem('confirmPassword');
     const accountName = accountForm.elements.namedItem('displayName');
     const manageAccountsButton = document.getElementById('open-manage-accounts');
+    const adminPasskeyDialog = document.getElementById('admin-passkey-dialog');
     const manageAccountsDialog = document.getElementById('manage-accounts-dialog');
     const managedAccountsList = document.getElementById('managed-accounts-list');
     const managedAccountRow = document.getElementById('managed-account-row');
@@ -118,6 +119,11 @@ function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
         accountPassword.disabled = hidePassword;
         accountPassword.value = '';
         accountPassword.autocomplete = login || verify ? 'current-password' : 'new-password';
+        const setsPassword = register || newPassword;
+        accountPassword.minLength = setsPassword ? 8 : 6;
+        if (setsPassword) accountPassword.pattern = '(?=.*[A-Za-z])(?=.*[0-9]).{8,128}';
+        else accountPassword.removeAttribute('pattern');
+        document.getElementById('account-new-password-hint').hidden = !setsPassword;
         accountStatus.textContent = '';
         accountSubmit.value = mode;
         accountSubmit.textContent = reset ? '寄送重設信' : newPassword ? '儲存新密碼' : changeName ? '儲存' : title;
@@ -277,10 +283,10 @@ function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
         address.textContent = account?.email ?? '';
         document.getElementById('edit-managed-account-title').textContent = creating ? '建立帳號' : '編輯帳號';
         document.getElementById('managed-account-email-field').hidden = !creating;
-        document.getElementById('open-delete-managed-account').hidden = creating;
+        document.getElementById('open-delete-managed-account').hidden = creating || account.id === signedIn?.id;
         document.getElementById('managed-account-password-hint').textContent = creating
-            ? '至少 6 個字元。建立後可使用此密碼登入。'
-            : '留空會保留原密碼。儲存新密碼後，該帳號需要重新登入。';
+            ? '至少 8 個字元，且須同時包含英文字母與數字。'
+            : '留空會保留原密碼。新密碼至少 8 個字元，且須同時包含英文字母與數字。';
         email.disabled = !creating;
         email.required = creating;
         const nameLabel = creating ? '使用者名稱' : '帳號名稱';
@@ -305,7 +311,7 @@ function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
         manageAccountsStatus.textContent = '載入帳號中…';
         try {
             const response = await fetch(adminAccountsPath + '?page=' + page, {signal:request.signal});
-            if (response.status === 403) throw new Error('需要以管理者帳號登入。');
+            if (response.status === 403) throw new Error('請重新開啟管理帳號並完成管理員驗證。');
             if (!response.ok) throw new Error('暫時無法載入帳號。');
             const {accounts, page:currentPage, pageCount, total} = await response.json();
             if (request.signal.aborted) return;
@@ -333,10 +339,167 @@ function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
         }
     }
 
-    manageAccountsButton.addEventListener('click', () => {
-        setAccountMenu(false);
+    function openManagedAccounts() {
+        adminPasskeyDialog.close();
         manageAccountsDialog.showModal();
         void loadManagedAccounts(1);
+    }
+
+    const adminPasskey = Object.fromEntries(['status','setup','send','email-code','register','activate','backup','confirm','enable','restart',
+        'challenge','verify','recovery','recover','replace','continue'].map(name => [name, document.getElementById('admin-passkey-' + name)]));
+    let adminPasskeyState;
+    let adminPasskeyOperation;
+    let preparedActivation;
+
+    async function withAdminTimeout(operationSignal, milliseconds, run) {
+        const controller = new AbortController();
+        const cancel = () => controller.abort(operationSignal.reason);
+        if (operationSignal?.aborted) cancel();
+        else operationSignal?.addEventListener('abort',cancel,{once:true});
+        const timer = setTimeout(() => controller.abort(new DOMException('操作逾時','TimeoutError')),milliseconds);
+        try { return await run(controller.signal); }
+        finally {
+            clearTimeout(timer);
+            operationSignal?.removeEventListener('abort',cancel);
+        }
+    }
+
+    async function adminPasskeyRequest(action, fields = {}, operationSignal) {
+        return withAdminTimeout(operationSignal,12_000,async signal => {
+            const response = await fetch('./api/admin/passkey', action ? {method:'POST', headers:{'Content-Type':'application/json'},
+                body:JSON.stringify({action,...fields}),signal} : {cache:'no-store',signal});
+            if (response.ok) return response.json();
+            const result = await response.json().catch(() => ({}));
+            signal.throwIfAborted();
+            const messages = {'Passkey setup authorization required':'請確認信箱驗證碼，或重新驗證通行密鑰。',
+                'Passkey challenge expired':'驗證已過期，請重新操作。','Passkey setup expired':'設定已過期，請重新寄送驗證碼。',
+                'Passkey activation expired':'啟用期限已過，請按「重新設定」再建立通行密鑰。',
+                'Passkey verification failed':'裝置未能驗證這把通行密鑰，請確認選用剛建立的通行密鑰，再重試。',
+                'Passkey unavailable':'找不到可驗證的通行密鑰，請重新開啟管理帳號。',
+                'Invalid recovery code':'備用碼不正確或已使用。',
+                'Email delivery unavailable':'目前無法寄送設定驗證碼。','Too many attempts':'操作太頻繁，請稍後再試。'};
+            throw new Error(messages[result.error] || '通行密鑰操作未完成，請重試。');
+        });
+    }
+
+    async function browserPasskey(options, registering, operationSignal) {
+        const parse = registering ? window.PublicKeyCredential?.parseCreationOptionsFromJSON
+            : window.PublicKeyCredential?.parseRequestOptionsFromJSON;
+        if (!parse) throw new Error('此瀏覽器無法驗證通行密鑰，請更新瀏覽器或改用備用碼。');
+        const publicKey = parse.call(window.PublicKeyCredential, options);
+        adminPasskey.status.textContent = '請在瀏覽器或裝置的通行密鑰視窗完成驗證。';
+        const credential = await withAdminTimeout(operationSignal,(publicKey.timeout ?? 30_000) + 5000,signal =>
+            registering ? navigator.credentials.create({publicKey,signal}) : navigator.credentials.get({publicKey,signal}));
+        if (!credential?.toJSON) throw new Error('通行密鑰驗證未完成。');
+        return credential.toJSON();
+    }
+
+    function showAdminPasskey(state) {
+        adminPasskeyState = state;
+        const activating = !!state?.pendingActivation;
+        adminPasskey.setup.hidden = !state || state.enabled || activating;
+        adminPasskey.send.hidden = adminPasskey['email-code'].parentElement.hidden = !!state?.enabled;
+        adminPasskey.activate.hidden = !activating;
+        adminPasskey.backup.parentElement.hidden = !adminPasskey.backup.value;
+        adminPasskey.challenge.hidden = !state?.enabled || state.verified || !state.sameSite || activating;
+        adminPasskey.replace.hidden = !state?.verified || activating;
+        adminPasskey.continue.hidden = !state || (state.enabled && !state.verified) || activating;
+        adminPasskey.continue.textContent = state?.enabled ? '進入管理帳號' : '稍後設定';
+        adminPasskey.status.textContent = !state ? '載入中…' : !state.sameSite
+            ? '請從原先設定通行密鑰的網站進入管理帳號。' : activating
+            ? '請貼上已儲存的備用碼，再驗證並啟用通行密鑰。' : state.enabled
+            ? state.verified ? '管理員驗證已完成。' : '請驗證通行密鑰後再管理帳號。'
+            : '請先用電子郵件驗證碼設定通行密鑰。';
+    }
+
+    async function runAdminPasskeyAction(action, pendingMessage) {
+        if (adminPasskeyOperation) return;
+        const controller = new AbortController();
+        adminPasskeyOperation = controller;
+        const buttons = adminPasskeyDialog.querySelectorAll('button:not([data-close])');
+        for (const button of buttons) button.disabled = true;
+        if (pendingMessage) adminPasskey.status.textContent = pendingMessage;
+        try { await action(controller.signal); }
+        catch (error) {
+            const messages = {NotAllowedError:'通行密鑰操作已取消或逾時。',
+                TimeoutError:'操作逾時，請稍後重試。',
+                InvalidStateError:'此驗證裝置已有通行密鑰，請使用另一個裝置或安全金鑰。',
+                SecurityError:'請從正式網站開啟管理帳號，再設定通行密鑰。'};
+            if (!controller.signal.aborted) adminPasskey.status.textContent = messages[error.name] || error.message;
+        } finally {
+            if (adminPasskeyOperation === controller) {
+                adminPasskeyOperation = undefined;
+                for (const button of buttons) button.disabled = false;
+            }
+        }
+    }
+
+    manageAccountsButton.addEventListener('click', () => {
+        setAccountMenu(false);
+        for (const name of ['email-code','backup','confirm','recovery']) adminPasskey[name].value = '';
+        showAdminPasskey(null);
+        adminPasskeyDialog.showModal();
+        void runAdminPasskeyAction(async signal => showAdminPasskey(await adminPasskeyRequest(undefined,{},signal)));
+    });
+    adminPasskeyDialog.querySelector('[data-close]').addEventListener('click', () => adminPasskeyDialog.close());
+    adminPasskey.continue.addEventListener('click', openManagedAccounts);
+    adminPasskey.send.addEventListener('click', () => runAdminPasskeyAction(async signal => {
+        await adminPasskeyRequest('send-code',{},signal);
+        adminPasskey.status.textContent = '設定驗證碼已寄出，五分鐘內有效。';
+        adminPasskey['email-code'].focus();
+    }, '正在寄送設定驗證碼…'));
+    adminPasskey.replace.addEventListener('click', () => {
+        adminPasskey.setup.hidden = false;
+        adminPasskey.replace.hidden = true;
+        adminPasskey.status.textContent = '建立新通行密鑰後，請儲存並確認新的備用碼。';
+    });
+    adminPasskey.restart.addEventListener('click', () => {
+        preparedActivation = undefined;
+        adminPasskey.backup.value = adminPasskey.confirm.value = '';
+        showAdminPasskey({...adminPasskeyState,pendingActivation:false});
+        if (adminPasskeyState.verified) adminPasskey.replace.click();
+    });
+    adminPasskey.register.addEventListener('click', () => runAdminPasskeyAction(async signal => {
+        const code = adminPasskey['email-code'].value.trim().toLowerCase();
+        const {options} = await adminPasskeyRequest('register-options',{code},signal);
+        const credential = await browserPasskey(options,true,signal);
+        adminPasskey.status.textContent = '正在確認通行密鑰…';
+        const {recoveryCode} = await adminPasskeyRequest('register',{credential},signal);
+        adminPasskey.backup.value = recoveryCode;
+        adminPasskey.confirm.value = '';
+        showAdminPasskey({...adminPasskeyState,pendingActivation:true});
+        adminPasskey.status.textContent = '請儲存備用碼並貼到下方，再驗證通行密鑰。';
+        adminPasskey.backup.select();
+        preparedActivation = adminPasskeyRequest('verify-options',{activate:true},signal)
+            .then(result => ({options:result.options,freshUntil:Date.now() + 4 * 60_000}), () => null);
+    }, '正在準備建立通行密鑰…'));
+    async function verifyAdminPasskey(activate, signal) {
+        const code = adminPasskey.confirm.value.trim().toLowerCase();
+        if (activate && (!/^[a-f0-9]{32}$/.test(code) || (adminPasskey.backup.value && code !== adminPasskey.backup.value))) {
+            throw new Error('請貼上已儲存的備用碼。');
+        }
+        const prepared = activate ? preparedActivation : null;
+        preparedActivation = undefined;
+        const cached = await prepared;
+        const options = cached?.freshUntil > Date.now() ? cached.options : (await adminPasskeyRequest('verify-options',{activate},signal)).options;
+        const credential = await browserPasskey(options,false,signal);
+        adminPasskey.status.textContent = '正在確認驗證結果…';
+        await adminPasskeyRequest('verify',{credential,code},signal);
+        adminPasskey.backup.value = adminPasskey.confirm.value = '';
+        showAdminPasskey({...adminPasskeyState,enabled:true,verified:true,pendingActivation:false});
+    }
+    adminPasskey.enable.addEventListener('click', () => runAdminPasskeyAction(signal => verifyAdminPasskey(true),'正在準備啟用驗證…'));
+    adminPasskey.verify.addEventListener('click', () => runAdminPasskeyAction(signal => verifyAdminPasskey(false),'正在準備驗證…'));
+    adminPasskey.recover.addEventListener('click', () => runAdminPasskeyAction(async signal => {
+        await adminPasskeyRequest('recover',{code:adminPasskey.recovery.value.trim().toLowerCase()},signal);
+        adminPasskey.recovery.value = '';
+        showAdminPasskey({...adminPasskeyState,verified:true,pendingActivation:false});
+        adminPasskey.status.textContent = '備用碼已使用，請更換通行密鑰並儲存新備用碼。';
+    }, '正在驗證備用碼…'));
+    adminPasskeyDialog.addEventListener('close', () => {
+        adminPasskeyOperation?.abort();
+        preparedActivation = undefined;
+        adminPasskey.backup.value = adminPasskey.confirm.value = adminPasskey.recovery.value = '';
     });
     manageAccountsDialog.addEventListener('close', () => {
         managedAccountsRequest?.abort();
@@ -589,7 +752,7 @@ async function mountItineraryAccount(reportError) {
     const menu = markup.getElementById('account-menu');
     menu.querySelector('#retry-trip-sync').remove();
     document.querySelector('.page-header-inner').append(menu);
-    for (const id of ['account-dialog','manage-accounts-dialog','managed-account-row','edit-managed-account-dialog','delete-managed-account-dialog']) {
+    for (const id of ['account-dialog','admin-passkey-dialog','manage-accounts-dialog','managed-account-row','edit-managed-account-dialog','delete-managed-account-dialog']) {
         document.body.append(markup.getElementById(id));
     }
 

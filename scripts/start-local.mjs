@@ -53,6 +53,7 @@ const resendConfig = await readFile(new URL('resend.env', data), 'utf8').then(pa
 });
 const apiEnv = {
   DB,
+  PASSWORD_HASH_ITERATIONS:600000,
   YILAN_RESEND_API_KEY: process.env.YILAN_RESEND_API_KEY || resendConfig.YILAN_RESEND_API_KEY,
   YILAN_RESET_FROM: process.env.YILAN_RESET_FROM || resendConfig.YILAN_RESET_FROM
 };
@@ -66,7 +67,7 @@ const assets = new Map([
   ['/css/index.css', css], ['/css/itinerary.css', css], ['/css/controls.css', css], ['/css/account.css', css],
   ['/images/頭像-01.png', 'image/png'], ['/images/logo-03.png', 'image/png'], ['/images/bg.png', 'image/png']
 ]);
-const apiOptions = {includeExample:false};
+const apiOptions = {includeExample:false, mapsPreview:mapsPreviewResponse};
 
 function renderTripHeader(page, trip) {
   const today = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -95,14 +96,9 @@ async function serve(incoming, outgoing, publicSite) {
     const queryStart = incoming.url.indexOf('?');
     url.pathname = queryStart < 0 ? incoming.url : incoming.url.slice(0, queryStart);
     url.search = queryStart < 0 ? '' : incoming.url.slice(queryStart);
-    if (url.pathname === '/api/maps-preview' && incoming.method === 'GET') {
-      const response = await mapsPreviewResponse(url);
-      outgoing.writeHead(response.status, Object.fromEntries(response.headers)).end(await response.text());
-      return;
-    }
     const apiHeaders = new Headers(incoming.headers);
     apiHeaders.delete('oai-authenticated-user-email');
-    if (['/api/trips', '/api/itinerary', '/api/account', '/api/admin/accounts', '/api/trip-share'].includes(url.pathname)) {
+    if (['/api/trips', '/api/itinerary', '/api/account', '/api/admin/accounts', '/api/admin/passkey', '/api/trip-share', '/api/maps-preview'].includes(url.pathname)) {
       const options = {method:incoming.method, headers:apiHeaders};
       if (!['GET', 'HEAD'].includes(incoming.method)) {
         options.body = Readable.toWeb(incoming);
