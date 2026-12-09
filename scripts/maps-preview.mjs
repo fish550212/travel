@@ -62,7 +62,7 @@ function weeklyHours(rows) {
       typeof text === 'string' && text.trim() && text.length <= 80);
     if (periods.length) days.set(day, '週' + weekdays[day - 1] + ' ' + periods.join('、'));
   }
-  return days.size === 7 ? weekdays.map((_, index) => days.get(index + 1)).join('\n') : '';
+  return weekdays.flatMap((_, index) => days.get(index + 1) ?? []).join('\n');
 }
 
 async function placeDetails(html, url, fetchPage, options) {

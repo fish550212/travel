@@ -43,6 +43,7 @@ function validTrip_(trip) {
   if (!Array.isArray(places) || !Array.isArray(deleted) || !deleted.every(validId)) return false;
   if (!places.every(place => place && validId(place.id) && place.id.startsWith('custom-')
       && ['attraction', 'restaurant'].includes(place.type)
+      && (place.hours === undefined || (typeof place.hours === 'string' && place.hours.length <= 1000))
       && ['name', 'tag', 'location', 'desc', 'highlight', 'mapUrl'].every(key => typeof place[key] === 'string'))) return false;
   const days = new Set(['day1', 'day2', 'day3', ...Object.keys(trip).filter(key => /^(?:day[1-9][0-9]*|date-\d{4}-\d{2}-\d{2})$/.test(key))]);
   return [...days].every(day => {

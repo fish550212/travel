@@ -607,6 +607,7 @@ async function handleTripRequest(request, env, url, origin, github, includeExamp
           AND coalesce(json_extract(payload, '$.visibility'), 'private') <> 'owner'`).bind(token,user,share.digest).run();
     }
     return json({tripData:stored ? visibleTrip : null, revision:row?.revision || 0, canEdit,
+      ...(canEdit ? {supportsPlaceHours:true} : {}),
       ...(accountId ? {managed:true, ownsTrip, visibility:tripVisibility(visibility)} : {})});
   }
   if (!['PUT','DELETE'].includes(request.method)) return json({error:'Method not allowed'}, 405);
@@ -666,13 +667,15 @@ async function handleTripRequest(request, env, url, origin, github, includeExamp
   if (customItems !== undefined) {
     if (!Array.isArray(customItems) || customItems.length > 100) return json({error:'Invalid places'}, 400);
     const seen = new Set();
+    const previousHours = new Map(Array.isArray(stored?.customItems)
+      ? stored.customItems.filter(place => typeof place?.hours === 'string').map(place => [place.id, place.hours]) : []);
     clean.customItems = [];
     for (const item of customItems) {
       if (!item || typeof item !== 'object' || typeof item.id !== 'string' || !/^custom-[a-zA-Z0-9-]{1,80}$/.test(item.id) || seen.has(item.id) || !['attraction','restaurant'].includes(item.type)) return json({error:'Invalid place'}, 400);
       seen.add(item.id);
       const place = {id:item.id, type:item.type};
-      for (const [key,max] of Object.entries({name:100,tag:50,location:300,desc:5000,highlight:300,mapUrl:2000})) {
-        const value = item[key] ?? '';
+      for (const [key,max] of Object.entries({name:100,tag:50,location:300,hours:1000,desc:5000,highlight:300,mapUrl:2000})) {
+        const value = item[key] ?? (key === 'hours' ? previousHours.get(item.id) : undefined) ?? '';
         if (typeof value !== 'string' || value.length > max || (key === 'name' && !value.trim())) return json({error:'Invalid place field'}, 400);
         place[key] = value;
       }

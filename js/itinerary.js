@@ -10,6 +10,8 @@ const githubHosted = window.location?.hostname === 'fish550212.github.io';
 const useSheets = !githubHosted && !!sheetsEndpoint;
 const shareToken = window.location?.hash?.match(/^#share=([a-f0-9-]{72})$/)?.[1];
 let managedTrip = false;
+let supportsPlaceHours = false;
+const placeHoursDescriptionSeparator = '\n\n—— 營業時間 ——\n';
 const itineraryApi = '/api/itinerary' + (tripId ? '?trip=' + encodeURIComponent(tripId) : '');
 const itineraryReturnPath = '/code_artifact.html' + (tripId ? '?trip=' + encodeURIComponent(tripId) : '');
 const localPreview = window.location?.protocol === 'file:';
@@ -164,7 +166,7 @@ let items = showTripExamples ? [...baseItems] : [];
 const escapeHtml = value => String(value || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function displayItem(item) {
     if (!item.id.startsWith('custom-')) return item;
-    return {...item, name:escapeHtml(item.name), tag:escapeHtml(item.tag), location:escapeHtml(item.location), desc:escapeHtml(item.desc).replace(/\n/g, '<br>'), mapUrl:escapeHtml(item.mapUrl)};
+    return {...item, name:escapeHtml(item.name), tag:escapeHtml(item.tag), location:escapeHtml(item.location), desc:escapeHtml(placeDescription(item)).replace(/\n/g, '<br>'), mapUrl:escapeHtml(item.mapUrl)};
 }
 function rebuildItems() {
     const deleted = new Set(tripData.deletedItemIds || []);
@@ -181,7 +183,9 @@ function placeRegionFromAddress(address) {
     const normalized = address.normalize('NFKC').replace(/\s+/g, '')
         .replace(/^(?:台灣|臺灣)?(?:[0-9]{3}(?:[0-9]{2,3})?)?/, '');
     const locality = normalized.match(/^[\p{Script=Han}]{2,3}[縣市]([\p{Script=Han}]{1,3}?[鄉鎮市區])/u);
-    return locality?.[1] ?? '';
+    // Google Maps can return the street and village first, with only the district at the end.
+    const trailingDistrict = normalized.match(/(?:[0-9號]|(?<=[\p{Script=Han}])里)([\p{Script=Han}]{1,3}區)$/u);
+    return locality?.[1] ?? trailingDistrict?.[1] ?? '';
 }
 
 function placeRegionFromMapUrl(value) {
@@ -211,6 +215,7 @@ const mobilePlaceForm = window.matchMedia?.('(width < 1024px)');
 let placeLookupTimer;
 let placeLookupVersion = 0;
 let placeTypeChanged = false;
+let lastPlaceMapUrl = '';
 placeType.addEventListener('change', () => { placeTypeChanged = true; });
 
 function showPlaceMapStatus(message) {
@@ -228,7 +233,7 @@ placeMapUrl.addEventListener('input', () => {
     clearTimeout(placeLookupTimer);
     placeLookupVersion++;
     showPlaceMapStatus('');
-    if (!editingPlaceId && placeMapUrl.value.trim()) {
+    if (placeMapUrl.value.trim() && placeMapUrl.value.trim() !== lastPlaceMapUrl) {
         placeLookupTimer = setTimeout(() => lookupPlaceMap(false), 350);
     }
 });
@@ -253,6 +258,10 @@ async function lookupPlaceMap(manual) {
     const dialog = document.getElementById('place-dialog');
     if (!dialog.open || !canEdit || document.getElementById('place-edit-fields').disabled) return;
     const value = placeMapUrl.value.trim();
+    const originalFields = new Map(['name', 'location', 'hours', 'tag'].map(name => {
+        const field = placeForm.elements.namedItem(name);
+        return [field, field.value];
+    }));
     let url;
     try { url = new URL(value); } catch {}
     if (url?.protocol !== 'https:' ||
@@ -274,21 +283,31 @@ async function lookupPlaceMap(manual) {
         if (!response.ok) throw new Error('Lookup unavailable');
         const {name, location, type, hours, resolvedMapUrl} = await response.json();
         if (!current()) return;
+        const replacingPlace = !!editingPlaceId && value !== lastPlaceMapUrl && resolvedMapUrl !== lastPlaceMapUrl;
         const placeName = placeForm.elements.namedItem('name');
         let filled = 0;
-        if (!editingPlaceId && !placeTypeChanged && ['attraction','restaurant'].includes(type)) {
+        if ((!editingPlaceId || replacingPlace) && !placeTypeChanged && ['attraction','restaurant'].includes(type)) {
             placeType.value = type;
             filled++;
         }
-        const placeDescription = placeForm.elements.namedItem('desc');
-        for (const [field, text] of [[placeName, name], [placeAddress, location], [placeDescription, hours]]) {
-            if (!field.value.trim() && typeof text === 'string' && text.trim()) {
+        const placeHours = placeForm.elements.namedItem('hours');
+        for (const [field, text] of [[placeName, name], [placeAddress, location], [placeHours, hours]]) {
+            const canFill = !field.value.trim() || (replacingPlace && field.value === originalFields.get(field));
+            if (canFill && typeof text === 'string' && text.trim()) {
                 field.value = text;
                 filled++;
             }
         }
         if (resolvedMapUrl) placeMapUrl.value = resolvedMapUrl;
-        updatePlaceRegion();
+        const previousRegion = placeRegion.value;
+        if (replacingPlace && previousRegion === originalFields.get(placeRegion)) {
+            const region = placeRegionFromAddress(location ?? '') || placeRegionFromMapUrl(placeMapUrl.value);
+            if (region) placeRegion.value = inferredPlaceRegion = region;
+        } else {
+            updatePlaceRegion();
+        }
+        if (filled || placeRegion.value !== previousRegion) lastPlaceMapUrl = placeMapUrl.value.trim();
+        if (placeRegion.value && placeRegion.value !== previousRegion) filled++;
         if (resolvedMapUrl) showPlaceMapStatus(filled ? '已展開地圖網址並帶入可用資料，請核對後儲存。' : '已展開地圖網址。');
         else showPlaceMapStatus(filled ? '已帶入可用資料，請核對後儲存。' : '沒有可帶入的資料，可以手動填寫。');
     } catch {
@@ -323,12 +342,15 @@ function openPlaceForm(id = null) {
     document.getElementById('delete-place').hidden = !place;
     if (place && !builtIn) {
         for (const key of ['type','name','tag','location','desc','mapUrl']) {
-            form.elements.namedItem(key).value = place[key] || '';
+            form.elements.namedItem(key).value = key === 'desc' ? placeDescription(place) : place[key] || '';
         }
+        form.elements.namedItem('hours').value = savedPlaceHours(place);
         if (place.location && place.mapUrl === placeMapFromAddress(place.name, place.location)) {
             form.elements.namedItem('mapUrl').value = '';
         }
     }
+    lastPlaceMapUrl = placeMapUrl.value.trim();
+    if (!builtIn) updatePlaceRegion();
     document.getElementById('place-error').textContent = '';
     document.getElementById('place-dialog').showModal();
 }
@@ -337,6 +359,10 @@ document.getElementById('place-form').addEventListener('submit', event => {
     if (!syncReady || syncConflict || !canEdit || document.getElementById('save-place').disabled) return;
     const values = Object.fromEntries(new FormData(event.target));
     for (const key in values) values[key] = values[key].trim();
+    if (!supportsPlaceHours && values.hours && (values.desc + placeHoursDescriptionSeparator + values.hours).length > 5000) {
+        document.getElementById('place-error').textContent = '目前的伺服器最多可儲存 5000 字的介紹與營業時間，請縮短內容。';
+        return;
+    }
     if (!values.name) {
         document.getElementById('place-error').textContent = '請填寫名稱。'; return;
     }
@@ -389,6 +415,104 @@ document.getElementById('delete-place').addEventListener('click', () => {
 });
 window.openPlaceForm = openPlaceForm;
 
+function placeDescription(place) {
+    return (place.desc || '').split(placeHoursDescriptionSeparator)[0];
+}
+
+function savedPlaceHours(place) {
+    if (place.hours?.trim()) return place.hours;
+    const legacyHours = place.desc?.split(placeHoursDescriptionSeparator).at(1);
+    if (legacyHours?.trim()) return legacyHours;
+    const lines = (place.desc || '').replace(/<br\s*\/?>/gi, '\n')
+        .split(/\r?\n/).map(line => line.replace(/<\/?strong>/gi, '').trim());
+    const explicitHours = lines.find(line => /^營業時間\s*[：:]/.test(line))?.replace(/^營業時間\s*[：:]\s*/, '');
+    const weeklyHours = lines.filter(line => /^(?:週|周|星期|禮拜)[日一二三四五六]\s*[：:]?\s*(?:(?:上午|下午|凌晨|中午)?\s*\d|休息|公休|暫停營業|暫時停業)/.test(line));
+    return weeklyHours.length ? weeklyHours.join('\n') : explicitHours || '';
+}
+
+function placeHoursPeriods(line) {
+    const clock = '(?:(上午|下午|凌晨|中午)\\s*)?(\\d{1,2})(?::(\\d{2}))?(?:\\s*(AM|PM)\\b)?';
+    const ranges = new RegExp(clock + '\\s*(?:[-–—~～]|至|到)\\s*' + clock, 'gi');
+    function minutes(prefix, hourText, minuteText, suffix) {
+        const hour = Number(hourText);
+        const minute = Number(minuteText ?? 0);
+        if (minute > 59) return NaN;
+        const meridiem = prefix || suffix?.toUpperCase();
+        if (!meridiem) return hour < 24 || (hour === 24 && minute === 0) ? hour * 60 + minute : NaN;
+        if (hour < 1 || hour > 12) return NaN;
+        const afternoon = ['下午', '中午', 'PM'].includes(meridiem);
+        return (hour % 12 + (afternoon ? 12 : 0)) * 60 + minute;
+    }
+    return [...line.normalize('NFKC').matchAll(ranges)]
+        .map(match => [minutes(...match.slice(1, 5)), minutes(...match.slice(5, 9))])
+        .filter(([start, end]) => Number.isFinite(start) && Number.isFinite(end) && start < 1440 && start !== end);
+}
+
+function placeHoursStatus(today, yesterday, nowMinutes, notes) {
+    const paused = /暫停營業|暫時停業|暫時關閉|臨時停業|temporarily closed/i;
+    if (paused.test(today) || notes.some(line => /^(?:暫停營業|暫時停業|暫時關閉|臨時停業|temporarily closed)/i.test(line))) {
+        return ['paused', '暫停營業'];
+    }
+    const periods = placeHoursPeriods(today);
+    const openNow = /24\s*小時(?:營業)?|open\s+24\s+hours/i.test(today)
+        || periods.some(([start, end]) => nowMinutes >= start && (end < start || nowMinutes < end))
+        || placeHoursPeriods(yesterday).some(([start, end]) => end < start && nowMinutes < end);
+    if (openNow) return ['open', '營業中'];
+    if (periods.length || /休息|公休|打烊|closed/i.test(today)) return ['closed', '已打烊'];
+    return [];
+}
+
+function renderPlaceHours(hours, now = new Date(), placeId = '') {
+    const lines = hours?.split(/\r?\n/).map(line => line.trim()).filter(Boolean) ?? [];
+    if (!lines.length) return '';
+    const weekdays = '日一二三四五六';
+    const day = now.getDay();
+    const weekday = weekdays[day];
+    const weekdayPattern = /^(?:週|周|星期|禮拜)([日一二三四五六])(?!\s*[至到–—-])/;
+    const dayLine = weekday => lines.find(line => line.match(weekdayPattern)?.[1] === weekday) || '';
+    const notes = lines.filter(line => !weekdayPattern.test(line));
+    const today = dayLine(weekday);
+    const yesterday = dayLine(weekdays[(day + 6) % 7]);
+    const hasWeekdays = notes.length !== lines.length;
+    const daily = !hasWeekdays && lines.length === 1 ? lines[0] : '';
+    const expandedHours = hasWeekdays
+        ? [...Array.from('一二三四五六日').flatMap(day => {
+            const entries = lines.filter(line => line.match(weekdayPattern)?.[1] === day);
+            return entries.length ? entries : ['週' + day + ' 未提供營業時間'];
+        }), ...notes]
+        : lines;
+    const summary = today || (daily ? '週' + weekday + ' ' + daily : hasWeekdays ? '週' + weekday + ' 未提供營業時間' : '營業時間');
+    const [state, status] = placeHoursStatus(today || daily, yesterday || daily, now.getHours() * 60 + now.getMinutes(), notes);
+    return `<details class="place-hours min-w-0 text-sm text-slate-600" data-place-hours-id="${escapeHtml(placeId)}">
+        <summary class="cursor-pointer break-words"><span class="place-hours-line min-w-0">${status ? `<span class="place-hours-status is-${state}">${status}</span>` : ''}<span>${escapeHtml(summary)}</span></span><span class="place-hours-arrow" aria-hidden="true"></span></summary>
+        <div class="place-hours-content"><div class="place-hours-line mt-1">${status ? `<span class="place-hours-status invisible" aria-hidden="true">${status}</span>` : ''}<p class="min-w-0 whitespace-pre-line break-words">${escapeHtml(expandedHours.join('\n'))}</p></div></div>
+    </details>`;
+}
+
+function refreshPlaceHours() {
+    const now = new Date();
+    for (const details of document.querySelectorAll('.place-hours[data-place-hours-id]')) {
+        const place = items.find(item => item.id === details.dataset.placeHoursId);
+        if (!place) continue;
+        const template = document.createElement('template');
+        template.innerHTML = renderPlaceHours(savedPlaceHours(place), now, place.id);
+        for (const selector of ['summary', '.place-hours-content']) {
+            const current = details.querySelector(selector);
+            const updated = template.content.querySelector(selector);
+            if (updated && current && current.innerHTML !== updated.innerHTML) current.innerHTML = updated.innerHTML;
+        }
+    }
+}
+
+function schedulePlaceHoursRefresh() {
+    setTimeout(() => {
+        refreshPlaceHours();
+        schedulePlaceHoursRefresh();
+    }, 60000 - Date.now() % 60000);
+}
+schedulePlaceHoursRefresh();
+window.addEventListener('focus', refreshPlaceHours);
+
 function openPlaceInfo(id) {
     const place = items.find(item => item.id === id);
     if (!place) return;
@@ -403,9 +527,12 @@ function openPlaceInfo(id) {
     area.hidden = !place.tag;
     document.getElementById('place-info-address-text').textContent = place.location || '';
     document.getElementById('place-info-address').hidden = !place.location;
+    const hours = document.getElementById('place-info-hours');
+    hours.innerHTML = renderPlaceHours(savedPlaceHours(place), new Date(), place.id);
+    hours.hidden = !hours.innerHTML;
     const description = document.getElementById('place-info-description');
     description.innerHTML = displayItem(place).desc || '';
-    description.hidden = !place.desc;
+    description.hidden = !description.innerHTML;
     const map = document.getElementById('place-info-map');
     map.hidden = !/^https?:\/\//i.test(place.mapUrl || '');
     if (!map.hidden) map.href = place.mapUrl;
@@ -1072,6 +1199,7 @@ async function initFirebase() {
         const data = await loadInitialTrip();
         canEdit = !useSheets && !githubHosted && data.canEdit;
         managedTrip = !!data.managed;
+        supportsPlaceHours = data.supportsPlaceHours === true;
         cloudRevision = data.revision;
         if (data.tripData) tripData = data.tripData;
         else if (canEdit && !useSheets && !githubHosted) {
@@ -1107,7 +1235,13 @@ async function saveCloudData() {
         while (pendingSave) {
             pendingSave = false;
             updateSyncStatus('\u5132\u5b58\u4e2d\u2026');
-            const payload = {tripData, revision: cloudRevision};
+            let dataToSave = tripData;
+            if (!supportsPlaceHours && tripData.customItems?.some(place => place.hours)) {
+                const customItems = tripData.customItems.map(place => place.hours
+                    ? {...place, desc:placeDescription(place) + placeHoursDescriptionSeparator + place.hours} : place);
+                dataToSave = {...tripData, customItems};
+            }
+            const payload = {tripData:dataToSave, revision:cloudRevision};
             const r = await requestItinerary({method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload)});
             if (r.status === 409) throw Error('conflict');
             if ([401,403,404].includes(r.status)) {
@@ -1135,6 +1269,7 @@ setInterval(async () => {
         const data = await fetchCloud();
         if (pendingSave || saving || isEditing || detailsDialog.open || document.getElementById('place-dialog').open) return;
         const canEditTrip = !useSheets && !githubHosted && data.canEdit;
+        supportsPlaceHours = data.supportsPlaceHours === true;
         if (data.revision !== cloudRevision || canEditTrip !== canEdit) {
             cloudRevision = data.revision;
             canEdit = canEditTrip;
@@ -1808,6 +1943,7 @@ function renderItems(dataToRender) {
                     </div>
                     <h3 class="break-words text-[18px] font-bold text-slate-800">${item.name}</h3>
                     ${item.location ? `<p class="flex min-w-0 items-start gap-1.5 text-sm text-sky-700"><i class="fa-solid fa-location-dot mt-1 shrink-0 text-xs" aria-hidden="true"></i><span class="min-w-0 break-words">${item.location}</span></p>` : ''}
+                    ${renderPlaceHours(savedPlaceHours(rawItem), new Date(), rawItem.id)}
                     ${item.desc ? `<div class="grid gap-1.5">
                         ${item.desc ? `<div class="grid gap-1.5 text-sm text-slate-600">
                             <div data-place-description id="place-description-${item.id}" class="break-words leading-relaxed" hidden>${item.desc}</div>

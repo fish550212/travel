@@ -232,6 +232,7 @@
                     <span id="place-info-area"></span>
                 </p>
                 <p id="place-info-address" class="break-words text-sm text-sky-700"><i class="fa-solid fa-location-dot mr-1.5 text-xs" aria-hidden="true"></i><span id="place-info-address-text"></span></p>
+                <div id="place-info-hours"></div>
                 <div id="place-info-description" class="break-words rounded-[8px] border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm leading-relaxed text-slate-600"></div>
             </div>
             <form method="dialog" class="dialog-actions">
@@ -264,7 +265,8 @@
                         <label class="block text-sm"><span class="place-required-label"><span aria-hidden="true">*</span>地址</span><input name="location" maxlength="300" placeholder="輸入地址" class="ui-field ui-control ui-large block w-full mt-1"></label>
                         <label class="block text-sm">地區<input name="tag" maxlength="50" placeholder="輸入地區" class="ui-field ui-control ui-large block w-full mt-1"></label>
                     </div>
-                    <label class="block text-sm">介紹／營業時間<textarea name="desc" maxlength="5000" rows="4" placeholder="輸入介紹或營業時間" class="ui-field block w-full mt-1"></textarea></label>
+                    <label class="block text-sm">營業時間<textarea name="hours" maxlength="1000" rows="3" placeholder="輸入營業時間" class="ui-field block w-full mt-1"></textarea></label>
+                    <label class="block text-sm">介紹<textarea name="desc" maxlength="5000" rows="4" placeholder="輸入介紹" class="ui-field block w-full mt-1"></textarea></label>
                 </fieldset>
                 <p id="place-error" role="alert" class="text-sm text-rose-600"></p>
             </div>
@@ -277,15 +279,6 @@
     </dialog>
     <!-- JavaScript 邏輯 -->
     <script defer src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/l10n/zh-tw.js"></script>
-    <script defer src="./js/account.js"></script>
-    <script defer src="./js/itinerary.js"></script>
-</body>
-</html>
-
-</body>
-</html>
-dn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/l10n/zh-tw.js"></script>
     <script defer src="./js/account.js"></script>
     <script defer src="./js/itinerary.js"></script>

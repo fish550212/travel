@@ -77,13 +77,18 @@ assert.equal(initial.tripData.dateRange.departureDate,initial.tripData.dateRange
 assert.equal(initial.canEdit,true);
 assert.equal((await send(path)).status,401);
 const save = (data, revision, options = {}) => send(path,{method:'PUT',cookie,body:{tripData:data,revision},...options});
-const custom = {id:'custom-test-1',type:'restaurant',name:'測試美食 <文字>',tag:'羅東鎮',location:'測試地址',desc:'營業時間\n推薦餐點',highlight:'已訂位',mapUrl:'https://maps.google.com/?q=test'};
+const custom = {id:'custom-test-1',type:'restaurant',name:'測試美食 <文字>',tag:'羅東鎮',location:'測試地址',desc:'營業時間\n推薦餐點',highlight:'已訂位',hours:'週二 11:00–21:00',mapUrl:'https://maps.google.com/?q=test'};
 const day5 = {ids:['spot-2'],notes:{'spot-2':'16:00'},reminders:{'spot-2':'已預約'}};
 const dateRange = {departureDate:'2026-12-29',returnDate:'2027-01-02'};
 const extended = {...tripData,title:'下一趟旅行',customItems:[custom],deletedItemIds:['spot-4'],day5,dateRange};
 assert.equal((await save(extended,1,{from:'https://other.example'})).status,403);
 assert.equal((await save(extended,1)).status,200);
 assert.deepEqual((await (await send(path,{cookie})).json()).tripData.day5,day5);
+const persistedPlaceData = await (await send(path,{cookie})).json();
+assert.equal(persistedPlaceData.supportsPlaceHours,true);
+assert.equal(persistedPlaceData.tripData.customItems[0].hours,custom.hours);
+const storedPlace = db.prepare("SELECT json_extract(payload, '$.customItems[0].hours') AS hours FROM itineraries WHERE id = ?").get(id);
+assert.equal(storedPlace.hours,custom.hours);
 assert.equal((await save(extended,1)).status,409);
 for (const change of [{mapUrl:'javascript:alert(1)'},{name:''},{id:'spot-1'},{type:'invalid'}]) {
   assert.equal((await save({...extended,customItems:[{...custom,...change}]},2)).status,400);
@@ -94,8 +99,11 @@ const stays = [
   {name:'第二間住宿',address:'',mapUrl:'https://maps.app.goo.gl/example',checkIn:'2026-12-31T15:00',checkOut:'2027-01-02T11:00'}
 ];
 assert.equal((await save({...extended,stays:[stays[0],{...stays[1],mapUrl:'javascript:alert(1)'}]},2)).status,400);
+const {hours: omittedHours, ...olderClientPlace} = custom;
+assert.equal((await save({...extended,customItems:[{...olderClientPlace,name:'更新店名'}]},2)).status,200);
+assert.equal((await (await send(path,{cookie})).json()).tripData.customItems[0].hours,omittedHours);
 const shortened = {...extended,stays,customItems:[],'date-2027-01-02':day5,dateRange:{...dateRange,returnDate:dateRange.departureDate}};
-assert.equal((await save(shortened,2)).status,200);
+assert.equal((await save(shortened,3)).status,200);
 assert.deepEqual((await (await send(path,{cookie})).json()).tripData,shortened);
 
 db.prepare("UPDATE itineraries SET payload = json_set(payload, '$.editLock', json('{\"digest\":\"old\"}')) WHERE id = ?").run(id);

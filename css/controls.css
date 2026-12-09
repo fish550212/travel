@@ -307,3 +307,70 @@ html:not([data-trip-preloaded]) #trip-workspace[aria-busy="true"] > #trip-loadin
     dialog :is(h2, .text-lg) { font-size: calc(9rem / 7); line-height: 1.4; }
     dialog .account-text-button { font-size: var(--control-text, 1rem); }
 }
+
+:root[data-dark] {
+    color-scheme: dark;
+    --dark-page: #101722;
+    --dark-surface: #1a2534;
+    --dark-raised: #253448;
+    --dark-border: #3a4c63;
+    --dark-text: #e5edf7;
+    --dark-muted: #aabbd0;
+    --dark-accent: #7dd3fc;
+    --trip-card-shadow: 1px 2px 8px rgb(0 0 0 / 24%);
+}
+
+[data-dark] :is(body, .dialog-body, .bg-slate-50, .places-heading) {
+    background-color: var(--dark-page);
+}
+[data-dark] :is(body, dialog, .trip-list-section, .dialog-layout h2, .text-slate-800, .text-slate-700) {
+    color: var(--dark-text);
+}
+[data-dark] .site-background::before { opacity: .08; }
+[data-dark] body > header { background-color: #132d45; }
+[data-dark] :is(dialog, .bg-white, .dialog-actions, .managed-accounts tbody tr, .reorder-lifted, .mobile-nav,
+    .ui-field, .flatpickr-calendar, .flatpickr-months .flatpickr-month) {
+    background: var(--dark-surface);
+}
+[data-dark] :is(.ui-field:disabled, .bg-slate-100, .bg-slate-200, .ui-action-edit, .ui-filter) {
+    background-color: var(--dark-raised);
+}
+[data-dark] :is(.hover\:bg-slate-200:hover, .ui-action-edit:enabled:hover, .ui-filter:enabled:hover, .ui-filter[aria-pressed="true"]) {
+    background-color: var(--dark-border);
+}
+[data-dark] :is(.ui-field, .ui-action-edit, .ui-filter, .ui-icon-edit, .text-slate-300, .text-slate-400,
+    .text-slate-500, .text-slate-600, .hover\:text-slate-700:hover, .account-info dt, .account-sync-status,
+    .managed-account-address, .trip-section-empty, .trip-dates, .dialog-body label, .dialog-body legend,
+    .flatpickr-weekday, .flatpickr-day) {
+    color: var(--dark-muted);
+}
+[data-dark] :is(.ui-field:not(:disabled), .flatpickr-current-month) { color: var(--dark-text); }
+[data-dark] .flatpickr-day:is(.prevMonthDay, .nextMonthDay, .flatpickr-disabled) { color: #8495ad; }
+[data-dark] .flatpickr-day:not(.flatpickr-disabled):hover { background: var(--dark-raised); border-color: var(--dark-border); }
+[data-dark] .flatpickr-day:is(.selected, .startRange, .endRange) { background: #0369a1; border-color: #0369a1; color: #fff; }
+[data-dark] .flatpickr-months :is(.flatpickr-prev-month, .flatpickr-next-month) svg { fill: var(--dark-muted); }
+
+[data-dark] :is(.border-slate-100, .border-slate-200, .ui-field, .ui-action-edit, .dialog-actions,
+    .dialog-layout > :first-child, .account-menu, .managed-accounts tr, .managed-accounts td, .mobile-nav) {
+    border-color: var(--dark-border);
+}
+[data-dark] .ui-field:focus { border-color: var(--dark-accent); }
+[data-dark] :is(.text-sky-700, .text-sky-800, .text-sky-900, .text-sky-950, .dialog-status, .account-text-button,
+    .trip-list-section :is(h1, h2) i, .trip-settings, .trip-shared-access, .trip-icon, .mobile-nav :is(a, button),
+    .account-sync-status i:not(.text-emerald-300, .text-amber-300, .text-rose-300)) {
+    color: var(--dark-accent);
+}
+[data-dark] :is(.bg-sky-50, .bg-sky-100, .trip-icon), [data-dark] .mobile-nav::before { background-color: #203a52; }
+[data-dark] .mobile-nav { box-shadow: 0 7px 22px rgb(0 0 0 / 35%); }
+[data-dark] .border-sky-200 { border-color: #355b78; }
+[data-dark] :is(.bg-rose-50, .dialog-button-danger, #trip-settings-delete:enabled:hover, #trip-settings-delete) { background-color: #3b2635; }
+[data-dark] :is(.border-rose-200, .dialog-button-danger, #trip-settings-delete) { border-color: #754456; }
+[data-dark] :is(.text-rose-600, .text-rose-700, .text-red-700, .place-required-label > span,
+    .account-sync-status .text-rose-300, .dialog-button-danger, #trip-list-status.is-error) { color: #fda4af; }
+[data-dark] :is(.text-amber-800, .text-orange-800, .account-sync-status .text-amber-300) { color: #fcd199; }
+[data-dark] :is(.bg-orange-50, .hover\:bg-orange-100:hover) { background-color: #3d3127; }
+[data-dark] :is(.border-orange-200, .hover\:border-orange-300:hover) { border-color: #755234; }
+
+[data-dark] .trips > li::before { background: var(--dark-surface); border-color: var(--dark-border); }
+[data-dark] .trips > li:has(.trip:hover)::before { background: #203a52; border-color: var(--dark-accent); }
+[data-dark] #account-theme[aria-pressed="true"] { color: var(--dark-accent); border-color: var(--dark-accent); }

@@ -24,6 +24,57 @@ dialog label,
 dialog legend { color: rgb(71 85 105 / var(--tw-text-opacity, 1)); }
 #search-input { padding-inline-start: 2.5rem; }
 
+.place-hours > summary { display: flex; align-items: center; gap: .45em; line-height: 1.25rem; list-style: none; }
+.place-hours > summary::-webkit-details-marker { display: none; }
+.place-hours-line { display: flex; align-items: baseline; gap: .3em; }
+.place-hours-line > .place-hours-status { flex: none; }
+.place-hours-line > .invisible { visibility: hidden; }
+.place-hours-arrow {
+    display: grid;
+    flex: 0 0 18px;
+    block-size: 18px;
+    place-items: center;
+    border-radius: 50%;
+    background-color: #e2e8f0;
+}
+[data-dark] .place-hours-arrow { background-color: var(--dark-raised); }
+.place-hours-arrow::before {
+    content: "";
+    inline-size: 8px;
+    block-size: 5px;
+    background-color: currentColor;
+    clip-path: polygon(0 20%, 12% 0, 50% 63%, 88% 0, 100% 20%, 50% 100%);
+    transform-origin: 50% 46%;
+    translate: 0 .2px;
+}
+.place-hours[open] > summary .place-hours-arrow::before { transform: rotate(180deg); }
+@media (prefers-reduced-motion: no-preference) {
+    .place-hours-arrow::before { transition: transform 180ms ease; }
+
+    @supports selector(::details-content) {
+        .place-hours::details-content {
+            display: grid;
+            grid-template-rows: 0fr;
+            opacity: 0;
+            overflow: hidden;
+            transition: grid-template-rows 220ms ease, opacity 180ms ease, content-visibility 220ms allow-discrete;
+        }
+        .place-hours[open]::details-content {
+            grid-template-rows: 1fr;
+            opacity: 1;
+        }
+        .place-hours-content { min-block-size: 0; overflow: hidden; }
+    }
+}
+.place-hours-status { font-weight: 600; }
+.place-hours-status.is-open { color: #15803d; }
+.place-hours-status.is-closed { color: #b91c1c; }
+.place-hours-status.is-paused { color: #64748b; }
+[data-dark] .place-hours-status.is-open { color: #86efac; }
+[data-dark] .place-hours-status.is-closed { color: #fca5a5; }
+[data-dark] .place-hours-status.is-paused { color: #aabbd0; }
+.place-hours > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
 .trip-date-field { min-width: 0; }
 .trip-date-field .flatpickr-wrapper {
     display: block;

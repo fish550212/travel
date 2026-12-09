@@ -5,6 +5,8 @@ import {randomUUID} from 'node:crypto';
 import {previewMap} from './maps-preview.mjs';
 
 const shortMapUrl = 'https://maps.app.goo.gl/example';
+const replacementMapUrl = 'https://www.google.com/maps/place/replacement';
+const replacementPreview = {name:'Replacement place', location:'新北市樹林區後站街11號', type:'attraction', hours:'10:00–18:00'};
 const intermediateMapUrl = 'https://share.google/example';
 const longMapUrl = 'https://www.google.com/maps/place/' + encodeURIComponent('測試店家') + '/data=example';
 const mapPage = () => new Response('<meta property="og:title" content="測試店家 - Google Maps"></head>',
@@ -22,6 +24,22 @@ assert.deepEqual(await previewMap(shortMapUrl,async url => {
   return Response.redirect('https://example.test/maps/place/test');
 }),{});
 
+const partialPlace = [];
+partialPlace[11] = 'Partial hours';
+partialPlace[203] = [[
+  [null, 7, null, [['10:00–18:00']]],
+  [null, 2, null, [['休息']]],
+  [null, 3, null, [['']]],
+]];
+const lookupPartialHours = rows => {
+  partialPlace[203] = [rows];
+  return previewMap(longMapUrl, async url => url.pathname.startsWith('/maps/preview/place')
+    ? Response.json(Array.from({length:7}, (_, index) => index === 6 ? partialPlace : null))
+    : new Response('<link href="/maps/preview/place?test=hours"></head>', {headers:{'Content-Type':'text/html'}}));
+};
+assert.equal((await lookupPartialHours(partialPlace[203][0])).hours,'週二 休息\n週日 10:00–18:00');
+assert.equal((await lookupPartialHours([])).hours,undefined);
+
 // Exercise the page's real handlers with a small DOM and a persistent cloud stub.
 const nodes = new Map();
 function element() {
@@ -34,6 +52,7 @@ function element() {
 }
 const document = {hidden:false,getElementById(id){if (!nodes.has(id)) nodes.set(id,element()); return nodes.get(id);},createElement:element,querySelectorAll(){return [];}};
 let cloud = null, revision = 0;
+let cloudSupportsHours = true;
 let mobileViewport = false;
 const storage = new Map();
 const context = vm.createContext({document,URL,URLSearchParams,window:{addEventListener(){},matchMedia(query){
@@ -43,11 +62,13 @@ const context = vm.createContext({document,URL,URLSearchParams,window:{addEventL
   FormData:class {constructor(form){return Object.entries(form.values);}},
   fetch:async (url,options={}) => {
     if (url.startsWith('/api/maps-preview?')) {
-      assert.equal(new URLSearchParams(url.split('?')[1]).get('url'),shortMapUrl);
+      const requestedUrl = new URLSearchParams(url.split('?')[1]).get('url');
+      if (requestedUrl === replacementMapUrl) return Response.json(replacementPreview);
+      assert.equal(requestedUrl,shortMapUrl);
       return Response.json(mapPreview);
     }
-    if (options.method === 'PUT') {const body=JSON.parse(options.body); assert.equal(body.revision,revision); cloud=body.tripData; revision++; return {ok:true,status:200,json:async()=>({revision})};}
-    return {ok:true,json:async()=>({tripData:structuredClone(cloud),revision,canEdit:true})};
+    if (options.method === 'PUT') {const body=JSON.parse(options.body); assert.equal(body.revision,revision); cloud=body.tripData; if (!cloudSupportsHours) for (const item of cloud.customItems || []) delete item.hours; revision++; return {ok:true,status:200,json:async()=>({revision})};}
+    return {ok:true,json:async()=>({tripData:structuredClone(cloud),revision,canEdit:true,supportsPlaceHours:cloudSupportsHours})};
   }});
 const html = fs.readFileSync('code_artifact.html','utf8');
 document.title = html.match(/<title>([^<]*)<\/title>/)[1];
@@ -141,11 +162,21 @@ run(`openPlaceForm('${id}')`);
 assert.equal(form.elements.namedItem('name').value,cloud.customItems[0].name);
 assert.equal(form.elements.namedItem('desc').value,cloud.customItems[0].desc);
 const originalName = cloud.customItems[0].name;
+mapField.value = replacementMapUrl;
+mapField.listeners.input();
+await run('lookupPlaceMap(false)');
+assert.equal(form.elements.namedItem('name').value,replacementPreview.name);
+assert.equal(placeAddress.value,replacementPreview.location);
+assert.equal(placeRegion.value,'樹林區');
+assert.equal(form.elements.namedItem('type').value,replacementPreview.type);
+assert.equal(form.elements.namedItem('hours').value,replacementPreview.hours);
+assert.equal(form.elements.namedItem('desc').value,cloud.customItems[0].desc);
+assert.equal(cloud.customItems[0].name,originalName);
 form.elements.namedItem('name').value = 'Unsaved change';
 document.getElementById('place-dialog').close();
 assert.equal(cloud.customItems[0].name,originalName);
 run(`openPlaceForm('${id}')`);
-form.values={...cloud.customItems[0],name:'Updated place',type:'attraction',location:'New address',desc:'Updated details'};
+form.values={...cloud.customItems[0],name:'Updated place',type:'attraction',location:'New address',hours:replacementPreview.hours,desc:'Updated details'};
 delete form.values.id;
 form.listeners.submit({preventDefault(){},target:form});
 await new Promise(setImmediate);
@@ -153,6 +184,38 @@ assert.equal(cloud.customItems.length,originalCount);
 assert.equal(cloud.customItems[0].id,id);
 assert.equal(cloud.customItems[0].name,'Updated place');
 assert.equal(cloud.customItems[0].type,'attraction');
+assert.equal(cloud.customItems[0].hours,replacementPreview.hours);
+cloudSupportsHours = false;
+run('supportsPlaceHours=false');
+run(`openPlaceForm('${id}')`);
+form.listeners.submit({preventDefault(){},target:form});
+await new Promise(setImmediate);
+assert.equal(cloud.customItems[0].hours,undefined);
+assert.match(cloud.customItems[0].desc,/—— 營業時間 ——\n10:00–18:00$/);
+await run('initFirebase()');
+run(`openPlaceForm('${id}')`);
+assert.equal(form.elements.namedItem('hours').value,replacementPreview.hours);
+assert.equal(form.elements.namedItem('desc').value,'Updated details');
+document.getElementById('place-dialog').close();
+cloudSupportsHours = true;
+run('supportsPlaceHours=true');
+run(`openPlaceInfo('${id}')`);
+assert.match(document.getElementById('place-info-hours').innerHTML, /10:00–18:00<\/span><\/span><span class="place-hours-arrow"/);
+assert.equal(run('savedPlaceHours({desc:"店家介紹\\n週一 休息\\n週二 11:00–21:00"})'),'週一 休息\n週二 11:00–21:00');
+assert.equal(run('savedPlaceHours({desc:"<strong>營業時間：</strong>14:00–22:00<br>店家介紹"})'),'14:00–22:00');
+assert.equal(run('savedPlaceHours({hours:"09:00–18:00",desc:"週二 休息"})'),'09:00–18:00');
+const weeklyHours = '週一 09:00–18:00\n週二 休息\n週三 18:00–02:00\n週四 18:00–02:00\n週五 暫停營業';
+const hoursAt = (day, hour, hours = weeklyHours) => run(`renderPlaceHours(${JSON.stringify(hours)}, new Date(2026, 11, ${day}, ${hour}))`);
+assert.match(hoursAt(7, 12), /is-open">營業中<\/span><span>週一 09:00–18:00<\/span><\/span><span class="place-hours-arrow"/);
+assert.match(hoursAt(7, 18), /is-closed">已打烊/);
+assert.match(hoursAt(8, 12), /is-closed">已打烊<\/span><span>週二 休息/);
+assert.match(hoursAt(10, 1), /is-open">營業中/);
+assert.match(hoursAt(11, 1), /is-paused">暫停營業/);
+assert.match(hoursAt(12, 12), /週六 未提供營業時間/);
+assert.match(hoursAt(7, 12), /週六 未提供營業時間\n週日 未提供營業時間/);
+assert.match(hoursAt(7, 14, '週一 上午9:00–下午5:00'), /is-open">營業中/);
+assert.match(hoursAt(7, 14, '週一 9 AM–5 PM'), /is-open">營業中/);
+document.getElementById('place-info-dialog').close();
 for (const day of ['day1','day2','day3']) {
   assert.ok(cloud[day].ids.includes(id));
   assert.ok(cloud[day].notes[id]);

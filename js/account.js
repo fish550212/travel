@@ -9,6 +9,8 @@ function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
     }
     const accountButton = document.getElementById('account-button');
     const accountMenu = document.getElementById('account-menu');
+    const accountTheme = document.getElementById('account-theme');
+    const themeKey = account => `yougo-theme:${account.id}`;
     const accountLogout = document.getElementById('account-logout');
     const accountMenuClose = document.getElementById('account-menu-close');
     const modalAccountMenu = window.matchMedia('(width < 1024px)');
@@ -517,7 +519,31 @@ function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
     });
 
 
+    function applyTheme(dark) {
+        document.documentElement.toggleAttribute('data-dark', dark);
+        accountTheme.setAttribute('aria-pressed', String(dark));
+    }
+
+    accountTheme.addEventListener('click', () => {
+        if (!signedIn?.id) return;
+        const dark = !document.documentElement.hasAttribute('data-dark');
+        applyTheme(dark);
+        try { localStorage.setItem(themeKey(signedIn), dark ? 'dark' : 'light'); }
+        catch { /* The active page can still switch themes when storage is blocked. */ }
+    });
+
+    window.addEventListener('storage', event => {
+        if (signedIn?.id && event.key === themeKey(signedIn)) applyTheme(event.newValue === 'dark');
+    });
+
     function update({account, canManageAccounts}) {
+        if (account?.id !== signedIn?.id) {
+            let dark = false;
+            try { dark = !!account?.id && localStorage.getItem(themeKey(account)) === 'dark'; }
+            catch { /* Use the default theme when storage is blocked. */ }
+            applyTheme(dark);
+        }
+        accountTheme.hidden = !account?.id;
         signedIn = account;
         manageAccountsButton.hidden = !canManageAccounts;
         accountButton.hidden = false;
