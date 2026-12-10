@@ -16,7 +16,7 @@ header {
 .brand { display: grid; grid-template-columns: 1fr auto; align-items: center; }
 .brand-label { display: flex; align-items: center; gap: .75rem; font-weight: 700; }
 .brand > .account-icon { grid-column: 2; justify-self: end; }
-main { padding-block: 1.25rem 6rem; }
+main { padding-block: 2rem 6rem; }
 .trip-list-section { color: #1e293b; }
 .trip-list-section + .trip-list-section { margin-block-start: 1.5rem; }
 .trip-list-section :is(h1, h2) {
@@ -79,11 +79,6 @@ main { padding-block: 1.25rem 6rem; }
     outline-offset: -2px;
 }
 .trip-settings-options { display: grid; gap: .5rem; }
-#trip-settings-delete {
-    border-color: #d1b0b4;
-    background: #fff7f8;
-}
-#trip-settings-delete:enabled:hover { background: #ffe4e6; }
 #trip-settings-title {
     height: auto;
     min-height: 60px;
@@ -116,11 +111,29 @@ main { padding-block: 1.25rem 6rem; }
 @media (width < 1024px) {
     main { padding-block-end: calc(6rem + env(safe-area-inset-bottom)); }
     .create-trip.ui-large {
+        --control-height: 50px;
+        --control-radius: 999px;
+        padding-inline: 1.125rem;
         position: fixed;
+        z-index: 1;
         inset-inline: 0;
-        bottom: calc(1rem + env(safe-area-inset-bottom));
+        --create-trip-bottom: calc(1.5rem + env(safe-area-inset-bottom));
+        bottom: var(--create-trip-bottom);
         margin-inline: auto;
         box-shadow: 4px 4px 16px rgb(10 80 123 / 15%);
+    }
+}
+@media (width < 1024px) and (prefers-reduced-motion: no-preference) {
+    /* Keep the fixed button out of the list animation's containing block. */
+    #trip-list-page.data-reveal > .trip-list-section:has(.create-trip) { animation: none; }
+    #trip-list-page.data-reveal :is(#own-trip-title, #trips, #trip-list-status) {
+        animation: data-reveal 650ms cubic-bezier(.25, .55, .3, 1) backwards;
+    }
+    .create-trip { animation: create-trip-enter 350ms ease-out; }
+
+    @keyframes create-trip-enter {
+        from { translate: 0 calc(100% + var(--create-trip-bottom)); }
+        to { translate: 0 0; }
     }
 }
 .create-trip[hidden] { display: none; }
@@ -131,7 +144,6 @@ main { padding-block: 1.25rem 6rem; }
 
 .trip-editor-invite { display: flex; align-items: center; gap: .5rem; }
 .trip-editor-invite button { flex-shrink: 0; }
-#trip-editor-fields { margin-block-start: 1rem; }
 #trip-editor-status { margin-block-start: .5rem; }
 #trip-editor-list { margin: .5rem 0 0; padding: 0; list-style: none; }
 #trip-editor-list li {

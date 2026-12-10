@@ -6,6 +6,7 @@
     --control-small-height: 32px;
     --control-small-text: .75rem;
     --control-small-radius: 6px;
+    --select-chevron: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2012%2012%22%3E%3Cpath%20d%3D%22m2.5%204.5%203.5%203.5%203.5-3.5%22%20fill%3D%22none%22%20stroke%3D%22%23475569%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E");
     --dialog-caption-text: calc(6rem / 7);
 }
 
@@ -63,12 +64,27 @@
     font-size: 1rem;
 }
 :is(input, select, textarea).ui-field.ui-small { font-size: .875rem; }
+select.ui-field {
+    appearance: none;
+    padding-inline-end: 2rem;
+    background-image: var(--select-chevron);
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    background-size: 12px 12px;
+}
+@media (forced-colors: active) {
+    select.ui-field {
+        appearance: auto;
+        padding-inline-end: .75rem;
+        background-image: none;
+    }
+}
 .ui-field:focus {
     border-color: #0284c7;
     box-shadow: 0 0 0 2px rgb(2 132 199 / 18%);
 }
 .ui-field::placeholder { color: #94a3b8; opacity: 1; }
-.ui-field:disabled { background: #f1f5f9; color: #64748b; }
+.ui-field:disabled { background-color: #f1f5f9; color: #64748b; }
 textarea.ui-field {
     padding-block: .625rem;
     line-height: 1.5;
@@ -115,9 +131,20 @@ textarea.ui-field {
     background: #be123c;
     color: #fff;
 }
+:root:not([data-dark]) :where([data-stop-index]) .ui-action-delete,
+:root:not([data-dark]) #trip-settings-delete {
+    border-color: #d1b0b4;
+    background: #fff7f8;
+    color: #b91c1c;
+}
 .ui-action-delete:enabled:hover {
     border-color: #9f1239;
     background: #9f1239;
+}
+:root:not([data-dark]) [data-stop-index] .ui-action-delete:enabled:hover,
+:root:not([data-dark]) #trip-settings-delete:enabled:hover {
+    border-color: #d1b0b4;
+    background: #ffe4e6;
 }
 
 .ui-filter {
@@ -139,6 +166,11 @@ textarea.ui-field {
 .ui-filter:focus-visible {
     outline: 2px solid #0369a1;
     outline-offset: 2px;
+}
+
+dialog::backdrop {
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
 }
 
 dialog[open] {
@@ -175,6 +207,15 @@ dialog[open] {
     padding-block: 0;
     border-block-end: 1px solid #e2e8f0;
 }
+
+.dialog-fields:not([hidden]) {
+    display: grid;
+    align-content: start;
+    gap: 1rem;
+}
+
+.dialog-fields > p { margin-block: 0; }
+.dialog-fields > p:empty { display: none; }
 
 .dialog-body {
     min-width: 0;
@@ -285,6 +326,7 @@ html:not([data-trip-preloaded]) #trip-workspace[aria-busy="true"] > #trip-loadin
     dialog #managed-account-password-hint {
         font-size: 1rem;
     }
+    #place-info-dialog .dialog-body .text-sm { font-size: 14px; }
 }
 
 @media (width < 1024px) {
@@ -309,6 +351,7 @@ html:not([data-trip-preloaded]) #trip-workspace[aria-busy="true"] > #trip-loadin
 }
 
 :root[data-dark] {
+    --select-chevron: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2012%2012%22%3E%3Cpath%20d%3D%22m2.5%204.5%203.5%203.5%203.5-3.5%22%20fill%3D%22none%22%20stroke%3D%22%23d4d4d4%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E");
     color-scheme: dark;
     background-color: var(--dark-page);
     --dark-page: #1e1e1e;
@@ -316,7 +359,7 @@ html:not([data-trip-preloaded]) #trip-workspace[aria-busy="true"] > #trip-loadin
     --dark-raised: #333333;
     --dark-hover: #37373d;
     --dark-border: #454545;
-    --dark-text: #d4d4d4;
+    --dark-text: #ffffff;
     --dark-muted: #bbbbbb;
     --dark-accent: #75beff;
     --dark-primary: #0e639c;
@@ -353,8 +396,8 @@ html:not([data-trip-preloaded]) #trip-workspace[aria-busy="true"] > #trip-loadin
     background-color: var(--dark-hover);
 }
 [data-dark] :is(.ui-field, .ui-action-edit, .ui-filter, .ui-icon-edit, .text-slate-300, .text-slate-400,
-    .text-slate-500, .text-slate-600, .hover\:text-slate-700:hover, .account-info dt, .account-sync-status,
-    .managed-account-address, .managed-accounts th, #managed-account-password-hint, .trip-section-empty, .trip-dates,
+    .text-slate-500, .text-slate-600, .hover\:text-slate-700:where(:hover), .account-info dt, .account-sync-status,
+    .managed-account-address, .managed-accounts th, :where(#managed-account-password-hint), .trip-section-empty, .trip-dates,
     .dialog-body label, .dialog-body legend,
     .flatpickr-weekday, .flatpickr-day) {
     color: var(--dark-muted);
@@ -367,7 +410,7 @@ html:not([data-trip-preloaded]) #trip-workspace[aria-busy="true"] > #trip-loadin
 [data-dark] .flatpickr-months :is(.flatpickr-prev-month, .flatpickr-next-month) svg { fill: var(--dark-muted); }
 
 [data-dark] :is(.border-slate-100, .border-slate-200, .ui-field, .ui-action-edit, .dialog-actions,
-    .dialog-layout > :first-child, .account-menu, .managed-accounts tr, .managed-accounts td, .mobile-nav) {
+    .dialog-layout > :first-child, .account-menu, .managed-accounts tr, .managed-accounts td) {
     border-color: var(--dark-border);
 }
 [data-dark] .ui-field:focus { border-color: #007acc; box-shadow: 0 0 0 2px rgb(0 122 204 / 24%); }
@@ -376,25 +419,71 @@ html:not([data-trip-preloaded]) #trip-workspace[aria-busy="true"] > #trip-loadin
 [data-dark] :is(.ui-control.hover\:bg-\[\#0369a1\], .ui-control.hover\:bg-sky-800):enabled:hover { background-color: var(--dark-primary-hover); }
 [data-dark] .ui-control:disabled.disabled\:bg-slate-100 { background-color: var(--dark-raised); color: var(--dark-muted); }
 [data-dark] :is(.text-sky-700, .text-sky-800, .text-sky-900, .text-sky-950, .dialog-status, .account-text-button,
-    .text-\[\#0284c7\], .trip-list-section :is(h1, h2) i, .trip-settings, .trip-shared-access, .trip-icon, .mobile-nav :is(a, button),
+    .text-\[\#0284c7\], .trip-list-section :is(h1, h2) i, .trip-shared-access, .trip-icon, .mobile-nav :is(a, button),
     .account-sync-status i:not(.text-emerald-300, .text-amber-300, .text-rose-300)) {
     color: var(--dark-accent);
 }
-[data-dark] :is(.bg-sky-50, .bg-sky-100, .trip-icon) { background-color: var(--dark-info-surface); }
+[data-dark] .trip-settings { color: var(--dark-muted); }
+[data-dark] .trip-settings:enabled:hover { color: var(--dark-text); }
+[data-dark] :is(.bg-sky-50, .bg-sky-100) { background-color: var(--dark-info-surface); }
+[data-dark] .trip-icon { background-color: #3c5166; }
 [data-dark] .mobile-nav::before, [data-dark] .ui-filter[aria-pressed="true"] { background-color: var(--dark-selection); }
 [data-dark] :is(.mobile-nav [aria-current="true"], .ui-filter[aria-pressed="true"]) { color: #fff; }
-[data-dark] .mobile-nav { box-shadow: 0 7px 22px rgb(0 0 0 / 35%); }
+[data-dark] .mobile-nav :is(a, button) > span { color: #fff; }
+[data-dark] .mobile-nav {     box-shadow: 0 0px 10px 3px #ffffff30;
+ }
 [data-dark] :is(.border-sky-200, .border-\[\#accdde\], .border-\[\#8fc7e5\]) { border-color: var(--dark-info-border); }
 [data-dark] :is(.bg-rose-50, .dialog-button-danger, .dialog-button.ui-action-revoke, #trip-settings-delete) { background-color: #3e2d2b; }
 [data-dark] :is(.dialog-button.ui-action-revoke:enabled:hover, #trip-settings-delete:enabled:hover) { background-color: #523530; }
 [data-dark] :is(.border-rose-200, .dialog-button-danger, .dialog-button.ui-action-revoke, #trip-settings-delete) { border-color: #75463d; }
 [data-dark] :is(.text-rose-600, .text-rose-700, .text-red-700, .place-required-label > span,
-    .account-sync-status .text-rose-300, .dialog-button-danger, .dialog-button.ui-action-revoke, #trip-list-status.is-error) { color: var(--dark-error); }
+    .account-sync-status .text-rose-300, #trip-list-status.is-error) { color: var(--dark-error); }
 [data-dark] :is(.text-amber-800, .text-orange-700, .text-orange-800, .text-\[\#8a4519\], .text-\[\#5e2f14\],
     .account-sync-status .text-amber-300) { color: var(--dark-warning); }
 [data-dark] :is(.bg-orange-50, .bg-\[\#ffeedc\], .hover\:bg-orange-100:hover) { background-color: #3b3224; }
 [data-dark] :is(.border-orange-200, .border-\[\#efbc8e\], .hover\:border-orange-300:hover) { border-color: #665334; }
 
-[data-dark] .trips > li::before { background: var(--dark-surface); border-color: var(--dark-border); }
-[data-dark] .trips > li:has(.trip:hover)::before { background: var(--dark-hover); border-color: var(--dark-accent); }
-[data-dark] #account-theme { color: var(--dark-accent); border-color: var(--dark-accent); }
+[data-dark] #stay-list .stay-checkout {
+    border-color: #734805;
+    background-color: #462c08;
+    color: #ed8c06;
+}
+[data-dark] #stay-list .stay-checkout > :is(dt, dd) { color: inherit; }
+
+[data-dark] .border-orange-200.bg-orange-50.text-orange-700 {
+    border-color: #80571f;
+    background-color: #4e3211;
+    color: #eb9216;
+}
+
+:root:not([data-dark]) a.bg-orange-50.text-orange-800 {
+    border-color: #deb07b;
+    background-color: #fff7ed;
+    color: #9a3412;
+}
+@media (hover: hover) {
+    :root:not([data-dark]) a.bg-orange-50.text-orange-800:hover {
+        border-color: #fdba74;
+        background-color: #ffedd5;
+    }
+}
+[data-dark] a.bg-orange-50.text-orange-800 {
+    border-color: #8c7146;
+    background-color: #533921;
+    color: #ffdc92;
+}
+
+[data-dark] .trip-content-card:is([data-stop-index], .reorder-lifted),
+[data-dark] .trip-content-card:has(> .place-card-layout) { background: #323232; }
+[data-dark] .place-card-actions .ui-action-edit {
+    border-color: #5e5e5e;
+    color: #ffffff;
+    background-color: #3e3e3e;
+}
+[data-dark] .place-schedule-actions > button.ui-control:disabled {
+    background-color: #454545;
+    color: var(--dark-muted);
+}
+[data-dark] .trips > li::before { background: #373a3d; border-color: var(--dark-border); }
+[data-dark] .trips > li:has(.trip:hover)::before { background: #45494d; border-color: var(--dark-accent); }
+[data-dark] dialog button:not(.icon-button) { color: #fff; }

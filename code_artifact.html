@@ -75,7 +75,7 @@
     <!-- 主要內容區：採用左右排版 -->
     <p id="share-expired-message" role="status" hidden></p>
     <p id="itinerary-sync-notice" role="status" hidden></p>
-    <main id="trip-workspace" data-view="itinerary" aria-busy="true" class="trip-workspace max-w-7xl mx-auto px-4 py-4 w-full grid grid-cols-1 gap-4 flex-1">
+    <main id="trip-workspace" data-view="itinerary" aria-busy="true" class="trip-workspace max-w-7xl mx-auto px-4 pt-4 lg:pt-8 pb-4 w-full grid grid-cols-1 gap-4 flex-1">
         <p id="trip-loading-status" class="text-sm text-slate-500 text-center" role="status">資料載入中…</p>
 
         <!-- 左側：三日行程規劃表 (5欄) -->
@@ -91,12 +91,12 @@
                         <i class="fa-solid fa-gear" aria-hidden="true"></i>
                     </button>
                 </div>
-                <p id="reminder-line" class="text-sm text-slate-600"><span id="reminder-text" class="reminder-copy">載入中...</span></p>
-                <button id="toggle-reminder" type="button" hidden aria-expanded="false" aria-controls="reminder-text" class="whitespace-nowrap rounded text-sm font-medium leading-[22px] text-sky-700 underline">顯示更多</button>
-                <div id="day-reminders" hidden class="mt-3 border-t border-slate-200 pt-2">
+                <div id="day-reminders" hidden class="mb-3 border-b border-slate-200 pb-2">
                     <h3 id="day-reminders-title" class="mb-1.5 text-sm font-semibold text-slate-600"></h3>
                     <ul id="day-reminders-list" class="space-y-1.5"></ul>
                 </div>
+                <p id="reminder-line" class="text-sm text-slate-600"><span id="reminder-text" class="reminder-copy">載入中...</span></p>
+                <button id="toggle-reminder" type="button" hidden aria-expanded="false" aria-controls="reminder-text" class="whitespace-nowrap rounded text-sm font-medium leading-[22px] text-sky-700 underline">顯示更多</button>
             </section>
 
             </div>
@@ -129,7 +129,7 @@
                 <h2 class="flex items-center gap-2 text-lg font-bold text-slate-800">
                     <span class="title-icon text-[#0284c7]" aria-hidden="true"><i class="fa-solid fa-compass"></i></span> 規劃景點
                 </h2>
-                <label class="inline-flex items-center gap-1 text-[14px] font-medium text-slate-600">旅遊日期
+                <label class="inline-flex items-center gap-1.5 text-[14px] font-medium text-slate-600">旅遊日期
                     <select id="explore-day" class="ui-field ui-control ui-small">
                     </select>
                 </label>
@@ -193,37 +193,39 @@
         <form id="trip-details-form" class="dialog-layout">
             <h2 id="trip-details-title" tabindex="-1" autofocus class="text-lg font-bold text-slate-800"></h2>
             <div id="trip-details-body" class="dialog-body">
-            <fieldset id="title-fields" class="space-y-3" hidden disabled>
-                <label class="block text-sm">旅遊名稱<input name="tripTitle" type="text" required pattern=".*\S.*" maxlength="100" class="ui-field ui-control ui-large block w-full mt-1"></label>
-                <fieldset class="grid gap-2" aria-describedby="trip-date-error">
+            <fieldset id="title-fields" class="dialog-fields" hidden disabled>
+                <label class="block text-sm">旅遊名稱<input name="tripTitle" type="text" required pattern=".*\S.*" maxlength="100" class="ui-field ui-control ui-large block w-full mt-1.5"></label>
+                <fieldset class="dialog-fields" aria-describedby="trip-date-error">
 
                     <div class="trip-date-field">
                         <label for="trip-departure-date" class="block text-sm">出發日</label>
-                        <input id="trip-departure-date" name="departureDate" type="date" required min="0001-01-01" max="9999-12-31" class="ui-field ui-control ui-large block w-full min-w-0 mt-1">
+                        <input id="trip-departure-date" name="departureDate" type="date" required min="0001-01-01" max="9999-12-31" class="ui-field ui-control ui-large block w-full min-w-0 mt-1.5">
                     </div>
                     <div class="trip-date-field">
                         <label for="trip-return-date" class="block text-sm">回程日</label>
-                        <input id="trip-return-date" name="returnDate" type="date" required min="0001-01-01" max="9999-12-31" class="ui-field ui-control ui-large block w-full min-w-0 mt-1">
+                        <input id="trip-return-date" name="returnDate" type="date" required min="0001-01-01" max="9999-12-31" class="ui-field ui-control ui-large block w-full min-w-0 mt-1.5">
                     </div>
                 </fieldset>
                 <p id="trip-date-error" role="alert" class="text-sm text-red-700" hidden></p>
             </fieldset>
             <fieldset id="reminder-fields">
-                <label class="block text-sm">提醒內容<textarea name="reminder" rows="5" maxlength="2000" class="ui-field block w-full mt-1"></textarea></label>
+                <label class="block text-sm">提醒內容<textarea name="reminder" rows="5" maxlength="2000" class="ui-field block w-full mt-1.5"></textarea></label>
             </fieldset>
-            <fieldset id="stay-fields" class="space-y-3">
-                <label class="block text-sm">住宿名稱<input name="stayName" maxlength="100" class="ui-field ui-control ui-large block w-full mt-1"></label>
-                <label class="block text-sm">住宿地址<input name="address" maxlength="300" aria-describedby="stay-location-hint" class="ui-field ui-control ui-large block w-full mt-1"></label>
-                <label class="block text-sm">Google 地圖網址<input name="stayMapUrl" type="url" pattern="https?://.+" maxlength="2000" aria-describedby="stay-location-hint" placeholder="貼上 Google 地圖分享網址" class="ui-field ui-control ui-large block w-full mt-1"></label>
-                <p id="stay-location-hint" class="text-xs text-slate-600">住宿地址與 Google 地圖網址擇一填寫即可。</p>
+            <fieldset id="stay-fields" class="dialog-fields">
+                <label class="block text-sm">住宿名稱<input name="stayName" maxlength="100" class="ui-field ui-control ui-large block w-full mt-1.5"></label>
+                <label class="block text-sm">住宿地址<input name="address" maxlength="300" aria-describedby="stay-location-hint" class="ui-field ui-control ui-large block w-full mt-1.5"></label>
+                <div class="space-y-1.5">
+                    <label class="block text-sm">Google 地圖網址<input name="stayMapUrl" type="url" pattern="https?://.+" maxlength="2000" aria-describedby="stay-location-hint" placeholder="貼上 Google 地圖分享網址" class="ui-field ui-control ui-large block w-full mt-1.5"></label>
+                    <p id="stay-location-hint" class="text-xs text-slate-600">住宿地址與 Google 地圖網址擇一填寫即可。</p>
+                </div>
                 <p id="stay-error" role="alert" class="text-sm text-red-700" hidden></p>
                 <div class="trip-date-field">
                     <label for="stay-check-in-input" class="block text-sm">入住時間</label>
-                    <input id="stay-check-in-input" name="checkIn" type="datetime-local" required class="ui-field ui-control ui-large block w-full min-w-0 mt-1">
+                    <input id="stay-check-in-input" name="checkIn" type="datetime-local" required class="ui-field ui-control ui-large block w-full min-w-0 mt-1.5">
                 </div>
                 <div class="trip-date-field">
                     <label for="stay-check-out-input" class="block text-sm">退房時間</label>
-                    <input id="stay-check-out-input" name="checkOut" type="datetime-local" required class="ui-field ui-control ui-large block w-full min-w-0 mt-1">
+                    <input id="stay-check-out-input" name="checkOut" type="datetime-local" required class="ui-field ui-control ui-large block w-full min-w-0 mt-1.5">
                 </div>
             </fieldset>
             </div>
@@ -234,18 +236,41 @@
             </div>
         </form>
     </dialog>
+    <dialog id="stop-note-dialog" aria-labelledby="stop-note-title" class="rounded-2xl p-0 w-[90vw] max-w-lg max-h-[90vh] backdrop:bg-slate-900/50">
+        <form id="stop-note-form" class="dialog-layout">
+            <h2 id="stop-note-title" class="font-bold text-slate-800 text-lg">編輯備註</h2>
+            <div class="dialog-body dialog-fields text-sm">
+                <label class="grid gap-1.5">備註
+                    <textarea id="stop-note" rows="3" maxlength="5000" placeholder="輸入備註" class="ui-field block w-full min-w-0" autofocus></textarea>
+                </label>
+                <label class="grid gap-1.5">重要提醒
+                    <input id="stop-reminder" maxlength="300" placeholder="輸入重要提醒" class="ui-field ui-control ui-large w-full">
+                </label>
+                <label class="grid gap-1.5">移到其他天
+                    <select id="stop-note-day" class="ui-field ui-control ui-large w-full"></select>
+                </label>
+                <p id="stop-note-warning" role="alert" hidden class="text-sm text-amber-800">有未儲存的變更，請先儲存或取消。</p>
+            </div>
+            <div class="dialog-actions">
+                <button id="cancel-stop-note" type="button" class="ui-control ui-large dialog-button ui-action-edit">取消</button>
+                <button type="submit" class="ui-control ui-large dialog-button dialog-button-primary">儲存</button>
+            </div>
+        </form>
+    </dialog>
+
+
     <dialog id="place-info-dialog" aria-labelledby="place-info-title" class="rounded-2xl p-0 w-[90vw] max-w-md max-h-[85vh] backdrop:bg-slate-900/50">
         <div class="dialog-layout">
             <div class="flex items-center justify-between gap-3">
                 <h2 id="place-info-title" tabindex="-1" autofocus class="min-w-0 text-lg font-bold text-slate-800"></h2>
-                <a id="place-info-map" class="ui-control ui-large place-map inline-flex items-center shrink-0 whitespace-nowrap border border-orange-200 bg-orange-50 px-3 font-medium text-orange-800 hover:border-orange-300 hover:bg-orange-100" target="_blank" rel="noopener noreferrer" aria-label="開啟景點地圖"><i class="fa-solid fa-diamond-turn-right mr-1" aria-hidden="true"></i>地圖</a>
+                <a id="place-info-map" class="ui-control ui-small place-map inline-flex items-center shrink-0 whitespace-nowrap border border-orange-200 bg-orange-50 px-3 font-medium text-orange-800 hover:border-orange-300 hover:bg-orange-100" target="_blank" rel="noopener noreferrer" aria-label="開啟景點地圖"><i class="fa-solid fa-diamond-turn-right mr-1" aria-hidden="true"></i>地圖</a>
             </div>
             <div class="dialog-body space-y-3">
                 <p class="flex flex-wrap items-center gap-2 text-sm text-slate-600">
                     <span id="place-info-category"></span>
                     <span id="place-info-area"></span>
                 </p>
-                <p id="place-info-address" class="break-words text-sm text-sky-700"><i class="fa-solid fa-location-dot mr-1.5 text-xs" aria-hidden="true"></i><span id="place-info-address-text"></span></p>
+                <p id="place-info-address" class="place-address break-words text-sm text-slate-600"><svg class="place-meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span id="place-info-address-text"></span></p>
                 <div id="place-info-hours"></div>
                 <div id="place-info-description" class="break-words rounded-[8px] border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm leading-relaxed text-slate-600"></div>
             </div>
@@ -260,8 +285,8 @@
             <h2 id="place-form-title" tabindex="-1" autofocus class="text-lg font-bold text-slate-800">
                 <span id="place-form-title-text">新增景點／美食</span>
             </h2>
-            <div class="dialog-body space-y-2.5">
-                <fieldset id="place-edit-fields" class="space-y-3">
+            <div class="dialog-body dialog-fields">
+                <fieldset id="place-edit-fields" class="dialog-fields">
                     <div class="space-y-1.5">
                         <label for="place-map-url" class="block text-sm"><span class="place-required-label"><span aria-hidden="true">*</span>地圖網址</span></label>
                         <div class="place-map-input">
@@ -273,14 +298,14 @@
                         <p id="place-location-hint" class="text-xs text-slate-600">貼上 Google 地圖網址會自動查詢<span class="place-map-retry-hint">，也可以按放大鏡查詢</span><span class="place-map-search-hint">，也可以按鍵盤上的「搜尋」重試</span>。</p>
                         <p id="place-map-status" role="status" hidden class="text-xs text-sky-700"></p>
                     </div>
-                    <label class="block text-sm"><span class="place-required-label"><span aria-hidden="true">*</span>分類</span><select name="type" class="ui-field ui-control ui-large block w-full mt-1"><option value="attraction">景點</option><option value="restaurant">美食</option></select></label>
-                    <label class="block text-sm"><span class="place-required-label"><span aria-hidden="true">*</span>地點名稱</span><input name="name" required maxlength="100" placeholder="輸入地點名稱" class="ui-field ui-control ui-large block w-full mt-1"></label>
-                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-                        <label class="block text-sm"><span class="place-required-label"><span aria-hidden="true">*</span>地址</span><input name="location" maxlength="300" placeholder="輸入地址" class="ui-field ui-control ui-large block w-full mt-1"></label>
-                        <label class="block text-sm">地區<input name="tag" maxlength="50" placeholder="輸入地區" class="ui-field ui-control ui-large block w-full mt-1"></label>
+                    <label class="block text-sm"><span class="place-required-label"><span aria-hidden="true">*</span>分類</span><select name="type" class="ui-field ui-control ui-large block w-full mt-1.5"><option value="attraction">景點</option><option value="restaurant">美食</option></select></label>
+                    <label class="block text-sm"><span class="place-required-label"><span aria-hidden="true">*</span>地點名稱</span><input name="name" required maxlength="100" placeholder="輸入地點名稱" class="ui-field ui-control ui-large block w-full mt-1.5"></label>
+                    <div class="dialog-fields grid-cols-1 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+                        <label class="block text-sm"><span class="place-required-label"><span aria-hidden="true">*</span>地址</span><input name="location" maxlength="300" placeholder="輸入地址" class="ui-field ui-control ui-large block w-full mt-1.5"></label>
+                        <label class="block text-sm">地區<input name="tag" maxlength="50" placeholder="輸入地區" class="ui-field ui-control ui-large block w-full mt-1.5"></label>
                     </div>
-                    <label class="block text-sm">營業時間<textarea name="hours" maxlength="1000" rows="3" placeholder="輸入營業時間" class="ui-field block w-full mt-1"></textarea></label>
-                    <label class="block text-sm">介紹<textarea name="desc" maxlength="5000" rows="4" placeholder="輸入介紹" class="ui-field block w-full mt-1"></textarea></label>
+                    <label class="block text-sm">營業時間<textarea name="hours" maxlength="1000" rows="3" placeholder="輸入營業時間" class="ui-field block w-full mt-1.5"></textarea></label>
+                    <label class="block text-sm">介紹<textarea name="desc" maxlength="5000" rows="4" placeholder="輸入介紹" class="ui-field block w-full mt-1.5"></textarea></label>
                 </fieldset>
                 <p id="place-error" role="alert" class="text-sm text-rose-600"></p>
             </div>

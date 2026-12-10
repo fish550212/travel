@@ -135,7 +135,7 @@
     <dialog id="account-dialog" class="remove-dialog" aria-labelledby="account-title">
         <form id="account-form" class="dialog-layout">
             <h2 id="account-title">登入</h2>
-            <div class="dialog-body account-fields">
+            <div class="dialog-body dialog-fields account-fields">
                 <p id="account-status" class="dialog-status" role="status"></p>
                 <label id="account-name-field" hidden>使用者名稱
                     <input name="displayName" type="text" placeholder="輸入使用者名稱" autocomplete="nickname" maxlength="50" required disabled class="ui-control ui-large ui-field">
@@ -184,14 +184,14 @@
     <dialog id="admin-passkey-dialog" class="remove-dialog" aria-labelledby="admin-passkey-title">
         <div class="dialog-layout">
             <h2 id="admin-passkey-title" tabindex="-1" autofocus>管理員通行密鑰</h2>
-            <div class="dialog-body account-fields">
+            <div class="dialog-body dialog-fields account-fields">
                 <p id="admin-passkey-status" class="dialog-status" role="status"></p>
-                <div id="admin-passkey-setup" hidden>
+                <div id="admin-passkey-setup" class="dialog-fields" hidden>
                     <button id="admin-passkey-send" class="ui-control ui-large dialog-button ui-action-edit" type="button">寄送設定驗證碼</button>
                     <label>電子郵件驗證碼<input id="admin-passkey-email-code" class="ui-control ui-large ui-field" autocomplete="one-time-code" maxlength="12"></label>
                     <button id="admin-passkey-register" class="ui-control ui-large dialog-button dialog-button-primary" type="button">建立通行密鑰</button>
                 </div>
-                <div id="admin-passkey-activate" hidden>
+                <div id="admin-passkey-activate" class="dialog-fields" hidden>
                     <label>備用碼<input id="admin-passkey-backup" class="ui-control ui-large ui-field" readonly></label>
                     <p>請把備用碼存到密碼管理器。啟用後，備用碼只可使用一次。</p>
                     <label>貼上已儲存的備用碼<input id="admin-passkey-confirm" class="ui-control ui-large ui-field" autocomplete="off" maxlength="32"></label>
@@ -200,7 +200,7 @@
                         <button id="admin-passkey-restart" class="ui-control ui-large dialog-button ui-action-edit" type="button">重新設定</button>
                     </div>
                 </div>
-                <div id="admin-passkey-challenge" hidden>
+                <div id="admin-passkey-challenge" class="dialog-fields" hidden>
                     <button id="admin-passkey-verify" class="ui-control ui-large dialog-button dialog-button-primary" type="button">使用通行密鑰驗證</button>
                     <label>備用碼<input id="admin-passkey-recovery" class="ui-control ui-large ui-field" autocomplete="off" maxlength="32"></label>
                     <button id="admin-passkey-recover" class="ui-control ui-large dialog-button ui-action-edit" type="button">使用備用碼</button>
@@ -246,7 +246,7 @@
     <dialog id="edit-managed-account-dialog" class="remove-dialog" aria-labelledby="edit-managed-account-title">
         <form id="edit-managed-account-form" class="dialog-layout">
             <h2 id="edit-managed-account-title">編輯帳號</h2>
-            <div class="dialog-body account-fields">
+            <div class="dialog-body dialog-fields account-fields">
                 <p id="managed-account-email"></p>
                 <label><span id="managed-account-name-label">帳號名稱</span>
                     <input name="displayName" type="text" placeholder="輸入帳號名稱" maxlength="50" autocomplete="off" required class="ui-control ui-large ui-field">
@@ -254,14 +254,16 @@
                 <label id="managed-account-email-field" hidden>帳號
                     <input name="email" type="email" placeholder="輸入電子信箱" maxlength="254" autocomplete="off" disabled class="ui-control ui-large ui-field">
                 </label>
-                <label for="managed-account-password">密碼</label>
-                <div class="account-password-input">
-                    <input id="managed-account-password" name="password" type="password" minlength="8" maxlength="128" pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,128}" autocomplete="new-password" placeholder="輸入新密碼" aria-describedby="managed-account-password-hint" class="ui-control ui-large ui-field">
-                    <button id="toggle-managed-account-password" class="ui-control ui-small ui-square icon-button account-text-button" type="button" aria-controls="managed-account-password" aria-label="顯示密碼" title="顯示密碼">
-                        <i class="fa-solid fa-eye-slash" aria-hidden="true"></i>
-                    </button>
+                <div>
+                    <label for="managed-account-password">密碼</label>
+                    <div class="account-password-input">
+                        <input id="managed-account-password" name="password" type="password" minlength="8" maxlength="128" pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,128}" autocomplete="new-password" placeholder="輸入新密碼" aria-describedby="managed-account-password-hint" class="ui-control ui-large ui-field">
+                        <button id="toggle-managed-account-password" class="ui-control ui-small ui-square icon-button account-text-button" type="button" aria-controls="managed-account-password" aria-label="顯示密碼" title="顯示密碼">
+                            <i class="fa-solid fa-eye-slash" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    <p id="managed-account-password-hint">留空會保留原密碼。儲存新密碼後，該帳號需要重新登入。</p>
                 </div>
-                <p id="managed-account-password-hint">留空會保留原密碼。儲存新密碼後，該帳號需要重新登入。</p>
                 <p id="edit-managed-account-status" class="dialog-status" role="status"></p>
                 <button id="open-delete-managed-account" class="ui-control ui-large dialog-button ui-action-delete" type="button">刪除帳號</button>
             </div>
@@ -289,7 +291,7 @@
     <dialog id="share-dialog" class="remove-dialog" aria-labelledby="share-title">
         <form id="share-form" class="dialog-layout">
             <h2 id="share-title">旅程權限與分享</h2>
-            <div class="dialog-body account-fields">
+            <div class="dialog-body dialog-fields account-fields">
                 <p id="visibility-status" class="dialog-status" role="status"></p>
                 <label id="share-visibility-field">行程隱私設定
                     <select name="visibility" class="ui-control ui-large ui-field"><option value="owner">只有自己</option><option value="private">私人（僅限自己與受邀者）</option><option value="public">公開（列於探索旅程）</option></select>

@@ -471,6 +471,9 @@ function placeHoursStatus(today, yesterday, nowMinutes, notes) {
     return [];
 }
 
+const placeAddressIcon = '<svg class="place-meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+const placeHoursIcon = '<svg class="place-meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+
 function renderPlaceHours(hours, now = new Date(), placeId = '') {
     const lines = hours?.split(/\r?\n/).map(line => line.trim()).filter(Boolean) ?? [];
     if (!lines.length) return '';
@@ -493,8 +496,8 @@ function renderPlaceHours(hours, now = new Date(), placeId = '') {
     const summary = today || (daily ? '週' + weekday + ' ' + daily : hasWeekdays ? '週' + weekday + ' 未提供營業時間' : '營業時間');
     const [state, status] = placeHoursStatus(today || daily, yesterday || daily, now.getHours() * 60 + now.getMinutes(), notes);
     return `<details class="place-hours min-w-0 text-sm text-slate-600" data-place-hours-id="${escapeHtml(placeId)}">
-        <summary class="cursor-pointer break-words"><span class="place-hours-line min-w-0">${status ? `<span class="place-hours-status is-${state}">${status}</span>` : ''}<span>${escapeHtml(summary)}</span></span><span class="place-hours-arrow" aria-hidden="true"></span></summary>
-        <div class="place-hours-content"><div class="place-hours-line mt-1">${status ? `<span class="place-hours-status invisible" aria-hidden="true">${status}</span>` : ''}<p class="min-w-0 whitespace-pre-line break-words">${escapeHtml(expandedHours.join('\n'))}</p></div></div>
+        <summary class="cursor-pointer break-words"><span class="place-hours-line min-w-0">${placeHoursIcon}${status ? `<span class="place-hours-status is-${state}">${status}</span>` : ''}<span>${escapeHtml(summary)}</span></span><span class="place-hours-arrow" aria-hidden="true"></span></summary>
+        <div class="place-hours-content"><div class="place-hours-line mt-1">${placeHoursIcon}${status ? `<span class="place-hours-status invisible" aria-hidden="true">${status}</span>` : ''}<p class="min-w-0 whitespace-pre-line break-words">${escapeHtml(expandedHours.join('\n'))}</p></div></div>
     </details>`;
 }
 
@@ -537,8 +540,8 @@ function openPlaceInfo(id) {
     document.getElementById('place-info-address-text').textContent = place.location || '';
     document.getElementById('place-info-address').hidden = !place.location;
     const hours = document.getElementById('place-info-hours');
-    hours.innerHTML = renderPlaceHours(savedPlaceHours(place), new Date(), place.id);
-    hours.hidden = !hours.innerHTML;
+    hours.innerHTML = renderPlaceHours(savedPlaceHours(place), new Date(), place.id) ||
+        `<p class="place-hours-line text-sm text-slate-600">${placeHoursIcon}<span>未提供營業時間</span></p>`;
     const description = document.getElementById('place-info-description');
     description.innerHTML = displayItem(place).desc || '';
     description.hidden = !description.innerHTML;
@@ -782,7 +785,8 @@ reminderToggle.addEventListener('click', () => {
     };
 });
 
-for (const dialog of [stayDialog, detailsDialog, document.getElementById('place-dialog'), document.getElementById('place-info-dialog')]) {
+const stopNoteDialog = document.getElementById('stop-note-dialog');
+for (const dialog of [stayDialog, detailsDialog, stopNoteDialog, document.getElementById('place-dialog'), document.getElementById('place-info-dialog')]) {
     let startedOnBackdrop = false;
     const isBackdrop = event => {
         if (event.target !== dialog) return false;
@@ -793,7 +797,7 @@ for (const dialog of [stayDialog, detailsDialog, document.getElementById('place-
         startedOnBackdrop = isBackdrop(event);
     });
     dialog.addEventListener('click', event => {
-        if (startedOnBackdrop && isBackdrop(event)) dialog.close();
+        if (startedOnBackdrop && isBackdrop(event) && (dialog !== stopNoteDialog || canDismissStopNote())) dialog.close();
         startedOnBackdrop = false;
     });
 }
@@ -1035,15 +1039,15 @@ function renderStays(departureDate) {
         return `<li class="rounded-[8px] border border-slate-200 p-3">
             <div class="flex items-center justify-between gap-2">
                 <h3 class="min-w-0 break-words text-sm font-semibold text-slate-800">${escapeHtml(name)}</h3>
-                ${editable ? `<button type="button" data-edit-stay="${index}" aria-label="編輯${escapeHtml(name)}" class="ui-control ui-small dialog-button ui-action-edit shrink-0">編輯</button>` : ''}
+                ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" aria-label="開啟${escapeHtml(name)}地圖" class="stay-card-action ui-control ui-small inline-flex shrink-0 items-center border border-orange-200 bg-orange-50 font-medium text-orange-800 hover:border-orange-300 hover:bg-orange-100"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> 地圖</a>` : ''}
             </div>
             <div class="mt-2 flex items-center gap-3">
-                <p class="min-w-0 flex-1 break-words text-sm text-slate-600">${escapeHtml(stay.address || (mapUrl ? '已設定地圖網址' : '尚未設定'))}</p>
-                ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" aria-label="開啟${escapeHtml(name)}地圖" class="ui-control ui-large inline-flex shrink-0 items-center gap-1.5 border border-orange-200 bg-orange-50 px-3 font-medium text-orange-800 hover:border-orange-300 hover:bg-orange-100"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> 地圖</a>` : ''}
+                <p class="place-address min-w-0 flex-1 text-sm text-slate-600">${stay.address ? placeAddressIcon : ''}<span class="min-w-0 break-words">${escapeHtml(stay.address || (mapUrl ? '已設定地圖網址' : '尚未設定'))}</span></p>
+                ${editable ? `<button type="button" data-edit-stay="${index}" aria-label="編輯${escapeHtml(name)}" class="stay-card-action ui-control ui-small dialog-button ui-action-edit inline-flex shrink-0 items-center"><i class="fa-solid fa-pen" aria-hidden="true"></i>編輯</button>` : ''}
             </div>
             <dl class="mt-2 grid gap-2 text-sm">
                 <div class="rounded-[8px] border border-[#8fc7e5] bg-sky-100 p-3"><dt class="mb-1 text-xs font-semibold text-sky-800">入住</dt><dd class="break-words font-bold text-sky-950">${escapeHtml(displayStayDateTime(stay.checkIn) || '—')}</dd></div>
-                <div class="rounded-[8px] border border-[#efbc8e] bg-[#ffeedc] p-3"><dt class="mb-1 text-xs font-semibold text-[#8a4519]">退房</dt><dd class="break-words font-bold text-[#5e2f14]">${escapeHtml(displayStayDateTime(stay.checkOut) || '—')}</dd></div>
+                <div class="stay-checkout rounded-[8px] border border-[#efbc8e] bg-[#ffeedc] p-3"><dt class="mb-1 text-xs font-semibold text-[#8a4519]">退房</dt><dd class="break-words font-bold text-[#5e2f14]">${escapeHtml(displayStayDateTime(stay.checkOut) || '—')}</dd></div>
             </dl>
         </li>`;
     }).join('');
@@ -1500,7 +1504,7 @@ function noteArrival(note) {
     return time ? time[1].padStart(2, '0') + ':' + time[2] : '';
 }
 
-function updateItemNote(itemId, day, noteText, input, reminderText) {
+function updateItemNote(itemId, day, noteText, source, reminderText) {
     if (!syncReady || syncConflict || !canEdit || !getSchedule(day).ids.includes(itemId)) return;
     let dayObj = getSchedule(day);
     let ids = [...dayObj.ids];
@@ -1508,7 +1512,7 @@ function updateItemNote(itemId, day, noteText, input, reminderText) {
     const reminders = {...dayObj.reminders};
     if (reminderText !== undefined) reminders[itemId] = reminderText;
     tripData[day] = { ids, notes, reminders };
-    const card = input?.closest('article');
+    const card = source?.closest('article');
     if (card) {
         const preview = card.querySelector('[data-note-preview]');
         preview.textContent = noteText;
@@ -1702,14 +1706,17 @@ function bindStopReorder(handle, card, list, index, day) {
 }
 
 // 渲染左側行程表
-const openStopEditors = '#itinerary-list .stop-editor[open]';
+const stopNoteForm = document.getElementById('stop-note-form');
+const stopNote = document.getElementById('stop-note');
+const stopNoteReminder = document.getElementById('stop-reminder');
+const stopNoteDay = document.getElementById('stop-note-day');
+const stopNoteWarning = document.getElementById('stop-note-warning');
+let selectedStopNote;
 let stopNoteLeaveWarningActive = false;
 
-function hasUnsavedStopNote(editor) {
-    const note = editor.querySelector('[data-stop-note]');
-    const reminder = editor.querySelector('[data-stop-reminder]');
-    const destination = editor.querySelector('[data-stop-day]');
-    return note.value !== note.defaultValue || reminder.value !== reminder.defaultValue || Boolean(destination?.value);
+function hasUnsavedStopNote() {
+    return stopNote.value !== stopNote.defaultValue ||
+        stopNoteReminder.value !== stopNoteReminder.defaultValue || Boolean(stopNoteDay.value);
 }
 
 function warnBeforeLeavingStopNote(event) {
@@ -1718,29 +1725,64 @@ function warnBeforeLeavingStopNote(event) {
 }
 
 function refreshStopNoteLeaveWarning() {
-    const hasEdits = Array.from(document.querySelectorAll(openStopEditors)).some(hasUnsavedStopNote);
+    const hasEdits = stopNoteDialog.open && hasUnsavedStopNote();
     if (hasEdits === stopNoteLeaveWarningActive) return;
     stopNoteLeaveWarningActive = hasEdits;
     if (hasEdits) window.addEventListener('beforeunload', warnBeforeLeavingStopNote);
     else window.removeEventListener('beforeunload', warnBeforeLeavingStopNote);
 }
 
-function handleOutsideStopEditor(event) {
-    for (const editor of document.querySelectorAll(openStopEditors)) {
-        if (editor.contains(event.target)) continue;
-        if (!hasUnsavedStopNote(editor)) {
-            editor.open = false;
-        } else if (event.type === 'click') {
-            editor.querySelector('[data-stop-note-warning]').hidden = false;
-            event.preventDefault();
-            event.stopPropagation();
-            return;
-        }
-    }
+function canDismissStopNote() {
+    if (!hasUnsavedStopNote()) return true;
+    stopNoteWarning.hidden = false;
+    return false;
 }
 
-window.addEventListener('click', handleOutsideStopEditor, true);
-window.addEventListener('focusin', handleOutsideStopEditor);
+function openStopNote(item, day, card) {
+    const schedule = getSchedule(day);
+    if (!syncReady || syncConflict || !canEdit || !schedule.ids.includes(item.id)) return;
+    selectedStopNote = {id: item.id, day, card};
+    stopNote.defaultValue = schedule.notes[item.id] ?? '';
+    stopNote.value = stopNote.defaultValue;
+    stopNoteReminder.defaultValue = stopReminder(schedule, item);
+    stopNoteReminder.value = stopNoteReminder.defaultValue;
+    const destinations = Object.keys(dayLabels).filter(other => other !== day && !getSchedule(other).ids.includes(item.id));
+    stopNoteDay.innerHTML = '<option value="">移到其他天</option>' +
+        destinations.map(other => '<option value="' + escapeHtml(other) + '">' + escapeHtml(dayLabels[other]) + '</option>').join('');
+    stopNoteDay.value = '';
+    stopNoteDay.hidden = destinations.length === 0;
+    stopNoteWarning.hidden = true;
+    stopNoteDialog.showModal();
+}
+
+for (const eventName of ['input', 'change']) {
+    stopNoteForm.addEventListener(eventName, () => {
+        if (!hasUnsavedStopNote()) stopNoteWarning.hidden = true;
+        refreshStopNoteLeaveWarning();
+    });
+}
+stopNoteDialog.addEventListener('cancel', event => {
+    if (!canDismissStopNote()) event.preventDefault();
+});
+stopNoteDialog.addEventListener('close', refreshStopNoteLeaveWarning);
+document.getElementById('cancel-stop-note').addEventListener('click', () => stopNoteDialog.close());
+stopNoteForm.addEventListener('submit', event => {
+    event.preventDefault();
+    if (!stopNoteDialog.open || !selectedStopNote || !syncReady || syncConflict || !canEdit) return;
+    const {id, day, card} = selectedStopNote;
+    const reminder = stopNoteReminder.value.trim();
+    if (stopNoteDay.value) {
+        stopNoteDialog.close();
+        moveToDay(id, day, stopNoteDay.value, stopNote.value, reminder);
+        return;
+    }
+    if (stopNote.value !== stopNote.defaultValue || reminder !== stopNoteReminder.defaultValue) {
+        updateItemNote(id, day, stopNote.value, card.isConnected ? card : undefined, reminder);
+        if (!card.isConnected && day === currentDay) renderItinerary();
+    }
+    stopNoteDialog.close();
+});
+
 
 function renderItinerary(animateEditMode = false) {
     renderDayReminders();
@@ -1751,7 +1793,6 @@ function renderItinerary(animateEditMode = false) {
 
     if (!container) return;
     container.innerHTML = '';
-    refreshStopNoteLeaveWarning();
 
     if (scheduleIds.length === 0) {
         container.innerHTML = `
@@ -1774,7 +1815,6 @@ function renderItinerary(animateEditMode = false) {
         const arrivalTime = noteArrival(currentNote);
         const canChange = syncReady && canEdit && !syncConflict;
         const day = currentDay;
-        const destinationDays = Object.keys(dayLabels).filter(other => other !== day && !getSchedule(other).ids.includes(id));
 
         const card = document.createElement('article');
         card.setAttribute('data-stop-index', String(index));
@@ -1790,7 +1830,7 @@ function renderItinerary(animateEditMode = false) {
         const actionPadding = canChange ? 'pr-10' : '';
         card.innerHTML = `
             <div class="flex items-start gap-2 ${actionPadding}">
-                <div data-stop-copy class="min-w-0 ${canChange && isEditing ? 'pl-8' : ''}">
+                <div data-stop-copy class="min-w-0 flex-1 ${canChange && isEditing ? 'pl-8' : ''}">
                     ${canChange && isEditing ? '<button type="button" data-reorder class="ui-control ui-small ui-square absolute left-[10px] top-1/2 grid -translate-y-1/2 cursor-grab place-items-center text-slate-500 active:cursor-grabbing" title="按住拖曳或用方向鍵排序" aria-label="調整站點順序"><i class="fa-solid fa-bars" aria-hidden="true"></i></button>' : ''}
                     <div class="grid min-w-0 gap-1.5 break-words">
                         <div class="flex items-center gap-2">
@@ -1799,89 +1839,23 @@ function renderItinerary(animateEditMode = false) {
                             </span>
                             ${item.tag ? `<span class="text-xs text-slate-600 font-medium">${item.tag}</span>` : ''}
                         </div>
-                        <h4 class="text-[18px] font-bold text-slate-800"><span data-stop-time ${arrivalTime ? '' : 'hidden'} class="mr-2 rounded-md bg-sky-50 px-2 py-0.5 text-sm text-sky-900">${arrivalTime}</span><button type="button" data-place-info aria-haspopup="dialog" class="break-words text-left hover:text-sky-700 hover:underline">${item.name}</button></h4>
-                        <p data-stop-reminder-preview ${currentReminder ? '' : 'hidden'} class="text-[14px] text-rose-600 font-bold bg-rose-50 px-2.5 py-1 rounded-md border border-rose-200 w-fit"><i class="fa-solid fa-clock mr-1 text-xs" aria-hidden="true"></i><span>${escapeHtml(currentReminder)}</span></p>
+                        <div class="grid gap-3">
+                            <h4 class="text-[18px] font-bold text-slate-800"><span data-stop-time ${arrivalTime ? '' : 'hidden'} class="mr-2 rounded-md bg-sky-50 px-2 py-0.5 text-sm text-sky-900">${arrivalTime}</span><button type="button" data-place-info aria-haspopup="dialog" class="break-words text-left">${item.name}</button></h4>
+                            <p data-stop-reminder-preview ${currentReminder ? '' : 'hidden'} class="text-[14px] text-rose-600 font-bold bg-rose-50 px-2.5 py-1 rounded-md border border-rose-200 w-fit"><i class="fa-solid fa-clock mr-1 text-xs" aria-hidden="true"></i><span>${escapeHtml(currentReminder)}</span></p>
+                            <p data-note-preview ${currentNote ? '' : 'hidden'} class="whitespace-pre-wrap break-words text-sm text-slate-600">${escapeHtml(currentNote)}</p>
+                        </div>
                     </div>
                 </div>
                 ${canChange && isEditing ? `<button type="button" onclick="removeFromSchedule('${id}', '${day}')" class="ui-control ui-large ui-square ui-action-delete absolute right-3 top-1/2 -translate-y-1/2 grid place-items-center border focus-visible:outline-rose-700" aria-label="從當日行程移除" title="從當日行程移除"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>` : ''}
             </div>
-            <p data-stop-copy data-note-preview ${currentNote ? '' : 'hidden'} class="mt-1.5 ${actionPadding} ${canChange && isEditing ? 'pl-8' : ''} whitespace-pre-wrap break-words text-sm text-slate-600">${escapeHtml(currentNote)}</p>
-            ${canChange && !isEditing ? `<details class="stop-editor text-slate-700">
-                <summary class="ui-control ui-large ui-square ui-icon-16 absolute right-3 top-3 grid list-none cursor-pointer place-items-center border-0 bg-transparent text-slate-500 hover:text-slate-700" aria-label="編輯備註" title="編輯備註"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></summary>
-                <form class="mt-1.5 grid gap-2 text-xs">
-                    <textarea data-stop-note rows="3" maxlength="5000" aria-label="備註" placeholder="輸入備註" class="ui-field block w-full min-w-0">${escapeHtml(currentNote)}</textarea>
-                    <label class="grid gap-1 text-sm">重要提醒<input data-stop-reminder maxlength="300" placeholder="輸入重要提醒" class="ui-field ui-control ui-large w-full" value="${escapeHtml(currentReminder)}"></label>
-                    ${destinationDays.length ? `<select data-stop-day aria-label="移到其他天" class="ui-field ui-control ui-large w-full">
-                        <option value="">移到其他天</option>${destinationDays.map(other => `<option value="${other}">${dayLabels[other]}</option>`).join('')}
-                    </select>` : ''}
-                    <p data-stop-note-warning role="alert" hidden class="text-sm text-amber-800">有未儲存的變更，請先儲存或取消。</p>
-                    <div class="flex justify-end gap-2">
-                        <button data-cancel-stop-note type="button" class="ui-control ui-large flex-1 max-w-[156px] ui-action-edit border px-3 font-semibold hover:bg-slate-200">取消</button>
-                        <button type="submit" class="ui-control ui-large flex-1 max-w-[156px] bg-[#0284c7] px-3 font-semibold text-white hover:bg-[#0369a1]">儲存</button>
-                    </div>
-                </form>
-            </details>` : ''}
+            ${canChange && !isEditing ? `<button type="button" data-edit-stop-note aria-haspopup="dialog" aria-controls="stop-note-dialog" aria-label="編輯備註" title="編輯備註" class="ui-control ui-large ui-square ui-icon-16 absolute right-3 top-3 grid cursor-pointer place-items-center border-0 bg-transparent text-slate-500 hover:text-slate-700"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button>` : ''}
         `;
         container.appendChild(card);
         card.addEventListener('click', event => {
-            const control = event.target.closest('button, a, select, textarea, summary, .stop-editor');
-            if (!control || control.hasAttribute('data-place-info')) openPlaceInfo(id);
+            const control = event.target.closest('button, a');
+            if (control?.hasAttribute('data-edit-stop-note')) openStopNote(rawItem, day, card);
+            else if (!control || control.hasAttribute('data-place-info')) openPlaceInfo(id);
         });
-        const editor = card.querySelector?.('.stop-editor');
-        if (editor) {
-            const input = editor.querySelector('[data-stop-note]');
-            const reminderInput = editor.querySelector('[data-stop-reminder]');
-            const destination = editor.querySelector('[data-stop-day]');
-            const summary = editor.querySelector('summary');
-            const form = editor.querySelector('form');
-            const warning = editor.querySelector('[data-stop-note-warning]');
-            const closeEditor = () => {
-                editor.open = false;
-                refreshStopNoteLeaveWarning();
-                summary.focus({preventScroll:true});
-            };
-            summary.addEventListener('click', event => {
-                if (!editor.open || !hasUnsavedStopNote(editor)) return;
-                event.preventDefault();
-                warning.hidden = false;
-            });
-            editor.addEventListener('toggle', () => {
-                const label = editor.open ? '收合備註' : '編輯備註';
-                summary.setAttribute('aria-label', label);
-                summary.title = label;
-                if (!editor.open) {
-                    refreshStopNoteLeaveWarning();
-                    return;
-                }
-                warning.hidden = true;
-                input.defaultValue = getSchedule(day).notes[id] ?? '';
-                input.value = input.defaultValue;
-                reminderInput.defaultValue = stopReminder(getSchedule(day), rawItem);
-                reminderInput.value = reminderInput.defaultValue;
-                if (destination) destination.value = '';
-                input.focus({preventScroll:true});
-            });
-            for (const eventName of ['input', 'change']) {
-                form.addEventListener(eventName, () => {
-                    if (!hasUnsavedStopNote(editor)) warning.hidden = true;
-                    refreshStopNoteLeaveWarning();
-                });
-            }
-            editor.querySelector('[data-cancel-stop-note]').addEventListener('click', closeEditor);
-            form.addEventListener('submit', event => {
-                event.preventDefault();
-                if (!editor.open || !syncReady || syncConflict || !canEdit) return;
-                const reminder = reminderInput.value.trim();
-                if (destination?.value) {
-                    moveToDay(id, day, destination.value, input.value, reminder);
-                    return;
-                }
-                if (input.value !== input.defaultValue || reminder !== reminderInput.defaultValue) {
-                    updateItemNote(id, day, input.value, input, reminder);
-                }
-                closeEditor();
-            });
-        }
         const handle = card.querySelector?.('[data-reorder]');
         if (handle) bindStopReorder(handle, card, container, index, day);
     });
@@ -1936,38 +1910,37 @@ function renderItems(dataToRender) {
         const inCurrentDay = getSchedule(currentDay).ids.includes(item.id);
         const canChange = syncReady && canEdit && !syncConflict;
         const alternateDays = Object.keys(dayLabels).filter(day => day !== currentDay && !getSchedule(day).ids.includes(item.id));
+        const placeHours = renderPlaceHours(savedPlaceHours(rawItem), new Date(), rawItem.id);
         const descriptionPreview = item.desc.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '').trim();
 
         const card = document.createElement('div');
         card.className = "trip-content-card bg-white rounded-[8px] p-3 border border-slate-200";
         
         card.innerHTML = `
-            <div class="flex items-start justify-between gap-4">
-                <div class="grid min-w-0 flex-1 gap-1.5">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <span class="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-0.5 rounded-full ${isRestaurant ? 'bg-orange-50 text-orange-700 border border-orange-200' : 'bg-sky-50 text-sky-800 border border-[#accdde]'}">
-                            <i class="fa-solid ${isRestaurant ? 'fa-utensils' : 'fa-camera'}" aria-hidden="true"></i>${isRestaurant ? '美食' : '景點'}
-                        </span>
-                        ${item.tag ? `<span class="text-xs text-slate-600 font-medium">${item.tag}</span>` : ''}
-                    </div>
+            <div class="place-card-layout">
+                <div class="place-card-tags flex min-w-0 flex-wrap items-center gap-2">
+                    <span class="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-0.5 rounded-full ${isRestaurant ? 'bg-orange-50 text-orange-700 border border-orange-200' : 'bg-sky-50 text-sky-800 border border-[#accdde]'}">
+                        <i class="fa-solid ${isRestaurant ? 'fa-utensils' : 'fa-camera'}" aria-hidden="true"></i>${isRestaurant ? '美食' : '景點'}
+                    </span>
+                    ${item.tag ? `<span class="text-xs text-slate-600 font-medium">${item.tag}</span>` : ''}
+                </div>
+                <div class="place-card-title min-w-0">
                     <h3 class="break-words text-[18px] font-bold text-slate-800">${item.name}</h3>
-                    ${item.location ? `<p class="flex min-w-0 items-start gap-1.5 text-sm text-sky-700"><i class="fa-solid fa-location-dot mt-1 shrink-0 text-xs" aria-hidden="true"></i><span class="min-w-0 break-words">${item.location}</span></p>` : ''}
-                    ${renderPlaceHours(savedPlaceHours(rawItem), new Date(), rawItem.id)}
-                    ${item.desc ? `<div class="grid gap-1.5">
-                        ${item.desc ? `<div class="grid gap-1.5 text-sm text-slate-600">
-                            <div data-place-description id="place-description-${item.id}" class="break-words leading-relaxed" hidden>${item.desc}</div>
-                            <p data-place-description-line class="break-words leading-[20px]"><span data-place-description-preview class="whitespace-pre-line">${descriptionPreview}</span> <button type="button" data-place-description-toggle hidden aria-controls="place-description-${item.id}" aria-expanded="false" class="whitespace-nowrap font-medium text-sky-700 underline">...更多</button></p>
-                        </div>` : ''}
-                    </div>` : ''}
                 </div>
-
-                <div class="flex flex-col items-stretch gap-2 shrink-0">
-                    <a href="${item.mapUrl}" target="_blank" class="ui-control ui-large place-map bg-orange-50 hover:bg-orange-100 text-orange-800 px-3 font-medium transition flex items-center gap-1 border border-orange-200 hover:border-orange-300">
-                        <i class="fa-solid fa-diamond-turn-right"></i> 地圖
+                <div class="place-card-actions flex flex-col items-stretch gap-2">
+                    <a href="${item.mapUrl}" target="_blank" aria-label="地圖" class="ui-control ui-large place-map bg-orange-50 hover:bg-orange-100 text-orange-800 px-3 font-medium transition flex items-center gap-1 border border-orange-200 hover:border-orange-300">
+                        <i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i><span>地圖</span>
                     </a>
-                    ${canChange ? `<button type="button" onclick="openPlaceForm('${item.id}')" class="ui-control ui-large inline-flex items-center justify-center ui-action-edit hover:bg-sky-50 border px-3"><i class="fa-solid fa-pen mr-1" aria-hidden="true"></i>編輯</button>` : ''}
-                    
+                    ${canChange ? `<button type="button" onclick="openPlaceForm('${item.id}')" aria-label="編輯" class="ui-control ui-large inline-flex items-center justify-center gap-1 ui-action-edit hover:bg-sky-50 border px-3"><i class="fa-solid fa-pen" aria-hidden="true"></i><span>編輯</span></button>` : ''}
                 </div>
+                ${item.location || placeHours || item.desc ? `<div class="place-card-details grid min-w-0 gap-1.5">
+                    ${item.location ? `<p class="place-address min-w-0 text-sm text-slate-600">${placeAddressIcon}<span class="min-w-0 break-words">${item.location}</span></p>` : ''}
+                    ${placeHours}
+                    ${item.desc ? `<div class="text-sm text-slate-600">
+                        <div data-place-description id="place-description-${item.id}" class="break-words leading-relaxed" hidden>${item.desc}</div>
+                        <p data-place-description-line class="break-words leading-[20px]"><span data-place-description-preview class="whitespace-pre-line">${descriptionPreview}</span> <button type="button" data-place-description-toggle hidden aria-controls="place-description-${item.id}" aria-expanded="false" class="whitespace-nowrap font-medium text-sky-700 underline">...更多</button></p>
+                    </div>` : ''}
+                </div>` : ''}
             </div>
             ${canChange ? `<div class="mt-3 border-t border-slate-100 pt-3">
                 <div class="place-schedule-actions inline-grid max-w-full grid-flow-col auto-cols-fr items-center gap-2">

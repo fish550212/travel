@@ -18,20 +18,11 @@
 
 .account-fields label {
     display: grid;
-    gap: .35rem;
-    margin-block: .75rem;
+    gap: .375rem;
+    margin-block: 0;
 }
 .account-fields .ui-field { width: 100%; }
 .account-fields [hidden] { display: none; }
-#admin-passkey-dialog .dialog-body,
-#admin-passkey-dialog .dialog-body > div:not([hidden]) {
-    display: grid;
-    align-content: start;
-    gap: 8px;
-}
-#admin-passkey-dialog .dialog-body :is(p, label) { margin-block: 0; }
-#admin-passkey-dialog .dialog-body p:empty { display: none; }
-#admin-passkey-dialog .dialog-body label { gap: 8px; }
 #admin-passkey-dialog .dialog-body button { justify-self: start; }
 .admin-passkey-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .page-header-inner {
@@ -140,6 +131,7 @@
     color: #1e293b;
     box-shadow: 0 6px 16px rgb(15 23 42 / 14%);
 }
+.account-menu .dialog-layout { --dialog-padding-inline: 1rem; }
 .account-menu .ui-large { inline-size: 100%; }
 .account-menu-heading { gap: .75rem; }
 .account-menu-heading h2 { flex-shrink: 0; }
@@ -252,9 +244,9 @@
 }
 
 #managed-account-email { margin-block: 0; font-weight: 600; }
-#open-delete-managed-account { width: 100%; margin-block-start: 1rem; }
+#open-delete-managed-account { width: 100%; }
 #delete-managed-account-email { font-weight: 600; }
-.account-fields label:has(+ .account-password-input) { margin-block-end: .35rem; }
+.account-fields label:has(+ :is(.account-password-input, .trip-editor-invite)) { margin-block-end: .375rem; }
 .account-password-input { position: relative; }
 .account-fields .account-password-input input {
     display: block;
