@@ -70,9 +70,9 @@ dialog legend { color: rgb(71 85 105 / var(--tw-text-opacity, 1)); }
 .place-hours-status.is-open { color: #15803d; }
 .place-hours-status.is-closed { color: #b91c1c; }
 .place-hours-status.is-paused { color: #64748b; }
-[data-dark] .place-hours-status.is-open { color: #86efac; }
-[data-dark] .place-hours-status.is-closed { color: #fca5a5; }
-[data-dark] .place-hours-status.is-paused { color: #aabbd0; }
+[data-dark] .place-hours-status.is-open { color: var(--dark-success); }
+[data-dark] .place-hours-status.is-closed { color: var(--dark-error); }
+[data-dark] .place-hours-status.is-paused { color: var(--dark-muted); }
 .place-hours > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
 .trip-date-field { min-width: 0; }

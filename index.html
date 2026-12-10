@@ -2,6 +2,20 @@
 <html lang="zh-TW" data-cloud="false">
 <head>
     <meta charset="utf-8">
+    <script>
+        try {
+            let theme = localStorage.getItem('yougo-page-theme');
+            if (theme === null) {
+                const savedThemes = new Set(Object.keys(localStorage)
+                    .filter(key => key.startsWith('yougo-theme:')).map(key => localStorage.getItem(key)));
+                if (savedThemes.size === 1 && savedThemes.has('dark')) theme = 'dark';
+            }
+            if (theme === 'dark') {
+                document.documentElement.setAttribute('data-dark', '');
+                document.documentElement.style.colorScheme = 'dark';
+            }
+        } catch { /* The page can load without access to browser storage. */ }
+    </script>
     <meta name="referrer" content="no-referrer">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>YouGo魚你同行</title>
@@ -49,7 +63,7 @@
                         <div class="account-menu-options">
                             <button id="open-change-password" class="ui-control ui-large dialog-button ui-action-edit" type="button">修改密碼</button>
                             <button id="open-manage-accounts" class="ui-control ui-large dialog-button ui-action-edit" type="button" hidden>管理帳號</button>
-                            <button id="account-theme" class="ui-control ui-large dialog-button ui-action-edit" type="button" aria-pressed="false" hidden>深色模式</button>
+                            <button id="account-theme" class="ui-control ui-large dialog-button ui-action-edit" type="button" hidden>深色模式</button>
                             <button id="account-logout" class="ui-control ui-large dialog-button ui-action-edit" type="button">登出</button>
                         </div>
                     </div>

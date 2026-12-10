@@ -3,6 +3,20 @@
 <head>
 <meta name="referrer" content="no-referrer">
     <meta charset="UTF-8">
+    <script>
+        try {
+            let theme = localStorage.getItem('yougo-page-theme');
+            if (theme === null) {
+                const savedThemes = new Set(Object.keys(localStorage)
+                    .filter(key => key.startsWith('yougo-theme:')).map(key => localStorage.getItem(key)));
+                if (savedThemes.size === 1 && savedThemes.has('dark')) theme = 'dark';
+            }
+            if (theme === 'dark') {
+                document.documentElement.setAttribute('data-dark', '');
+                document.documentElement.style.colorScheme = 'dark';
+            }
+        } catch { /* The page can load without access to browser storage. */ }
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>YouGo魚你同行</title>
     <link rel="icon" type="image/png" href="./images/頭像-01.png">

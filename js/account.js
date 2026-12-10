@@ -196,6 +196,8 @@ function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
             throw new Error(message || errors[response.status] || '目前無法完成帳號操作。');
         }
         if (['reset','new-password','register','change-password'].includes(action)) return;
+        if (action === 'logout') applyTheme(false);
+        if (['login','verify'].includes(action)) restoreTheme((await response.json()).account);
         if (action === 'verify') clearAccountLink();
         if (['login','verify'].includes(action) && loginReturn) {
             window.location.replace(loginReturn);
@@ -683,8 +685,19 @@ function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
 
 
     function applyTheme(dark) {
-        document.documentElement.toggleAttribute('data-dark', dark);
-        accountTheme.setAttribute('aria-pressed', String(dark));
+        const root = document.documentElement;
+        root.toggleAttribute('data-dark', dark);
+        root.style.removeProperty('color-scheme');
+        accountTheme.textContent = dark ? '淺色模式' : '深色模式';
+        try { localStorage.setItem('yougo-page-theme', dark ? 'dark' : 'light'); }
+        catch { /* The active page can still switch themes when storage is blocked. */ }
+    }
+
+    function restoreTheme(account) {
+        let dark = false;
+        try { dark = !!account?.id && localStorage.getItem(themeKey(account)) === 'dark'; }
+        catch { /* Use the default theme when storage is blocked. */ }
+        applyTheme(dark);
     }
 
     accountTheme.addEventListener('click', () => {
@@ -700,12 +713,7 @@ function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
     });
 
     function update({account, canManageAccounts}) {
-        if (account?.id !== signedIn?.id) {
-            let dark = false;
-            try { dark = !!account?.id && localStorage.getItem(themeKey(account)) === 'dark'; }
-            catch { /* Use the default theme when storage is blocked. */ }
-            applyTheme(dark);
-        }
+        if (signedIn === undefined || account?.id !== signedIn?.id) restoreTheme(account);
         accountTheme.hidden = !account?.id;
         signedIn = account;
         manageAccountsButton.hidden = !canManageAccounts;

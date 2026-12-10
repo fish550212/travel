@@ -104,12 +104,12 @@ main { padding-block: 1.25rem 6rem; }
     inline-size: max-content;
     padding-inline: .875rem;
     border: 0;
-    background: #0369a1;
+    background: var(--dark-primary, #0369a1);
     color: #fff;
     font-weight: 700;
     cursor: pointer;
 }
-.create-trip:enabled:hover { background: #075985; }
+.create-trip:enabled:hover { background: var(--dark-primary-hover, #075985); }
 .create-trip-label { font-size: 16px; }
 .create-trip:focus-visible { outline: 2px solid #075985; outline-offset: 3px; }
 .create-trip:disabled { opacity: .65; cursor: wait; }

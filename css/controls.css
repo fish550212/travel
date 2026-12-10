@@ -267,12 +267,12 @@ html:not([data-trip-preloaded]) #trip-workspace[aria-busy="true"] > #trip-loadin
 
 .dialog-actions:not(:has(> button:not([hidden]) ~ button:not([hidden]))) > button:not([hidden]):is(.dialog-close, :not(.ui-action-edit)) {
     border-color: transparent;
-    background-color: #0284c7;
+    background-color: var(--dark-primary, #0284c7);
     color: #fff;
 }
 
 .dialog-actions:not(:has(> button:not([hidden]) ~ button:not([hidden]))) > button:not([hidden]):is(.dialog-close, :not(.ui-action-edit)):enabled:hover {
-    background-color: #0369a1;
+    background-color: var(--dark-primary-hover, #0369a1);
 }
 
 .place-schedule-actions > button.ui-control {
@@ -310,13 +310,23 @@ html:not([data-trip-preloaded]) #trip-workspace[aria-busy="true"] > #trip-loadin
 
 :root[data-dark] {
     color-scheme: dark;
-    --dark-page: #101722;
-    --dark-surface: #1a2534;
-    --dark-raised: #253448;
-    --dark-border: #3a4c63;
-    --dark-text: #e5edf7;
-    --dark-muted: #aabbd0;
-    --dark-accent: #7dd3fc;
+    background-color: var(--dark-page);
+    --dark-page: #1e1e1e;
+    --dark-surface: #252526;
+    --dark-raised: #333333;
+    --dark-hover: #37373d;
+    --dark-border: #454545;
+    --dark-text: #d4d4d4;
+    --dark-muted: #bbbbbb;
+    --dark-accent: #75beff;
+    --dark-primary: #0e639c;
+    --dark-primary-hover: #1177bb;
+    --dark-selection: #094771;
+    --dark-info-surface: #233445;
+    --dark-info-border: #38556f;
+    --dark-error: #f48771;
+    --dark-warning: #d7ba7d;
+    --dark-success: #b5cea8;
     --trip-card-shadow: 1px 2px 8px rgb(0 0 0 / 24%);
 }
 
@@ -326,51 +336,65 @@ html:not([data-trip-preloaded]) #trip-workspace[aria-busy="true"] > #trip-loadin
 [data-dark] :is(body, dialog, .trip-list-section, .dialog-layout h2, .text-slate-800, .text-slate-700) {
     color: var(--dark-text);
 }
-[data-dark] .site-background::before { opacity: .08; }
-[data-dark] body > header { background-color: #132d45; }
+[data-dark] .site-background::before { opacity: .04; filter: grayscale(1); }
+[data-dark] body > header { background-color: #323233; }
 [data-dark] :is(dialog, .bg-white, .dialog-actions, .managed-accounts tbody tr, .reorder-lifted, .mobile-nav,
-    .ui-field, .flatpickr-calendar, .flatpickr-months .flatpickr-month) {
+    .flatpickr-calendar, .flatpickr-months .flatpickr-month) {
     background: var(--dark-surface);
 }
-[data-dark] :is(.ui-field:disabled, .bg-slate-100, .bg-slate-200, .ui-action-edit, .ui-filter) {
+[data-dark] dialog {
+    box-shadow: 0 0 0 1px var(--dark-border), 0 12px 36px rgb(0 0 0 / 55%);
+}
+[data-dark] dialog::backdrop { background: rgb(0 0 0 / 55%); }
+[data-dark] :is(.ui-field, .bg-slate-100, .bg-slate-200, .ui-action-edit, .ui-filter) {
     background-color: var(--dark-raised);
 }
-[data-dark] :is(.hover\:bg-slate-200:hover, .ui-action-edit:enabled:hover, .ui-filter:enabled:hover, .ui-filter[aria-pressed="true"]) {
-    background-color: var(--dark-border);
+[data-dark] :is(.hover\:bg-slate-200:hover, .ui-action-edit:enabled:hover, .ui-filter:enabled:hover) {
+    background-color: var(--dark-hover);
 }
 [data-dark] :is(.ui-field, .ui-action-edit, .ui-filter, .ui-icon-edit, .text-slate-300, .text-slate-400,
     .text-slate-500, .text-slate-600, .hover\:text-slate-700:hover, .account-info dt, .account-sync-status,
-    .managed-account-address, .trip-section-empty, .trip-dates, .dialog-body label, .dialog-body legend,
+    .managed-account-address, .managed-accounts th, #managed-account-password-hint, .trip-section-empty, .trip-dates,
+    .dialog-body label, .dialog-body legend,
     .flatpickr-weekday, .flatpickr-day) {
     color: var(--dark-muted);
 }
 [data-dark] :is(.ui-field:not(:disabled), .flatpickr-current-month) { color: var(--dark-text); }
-[data-dark] .flatpickr-day:is(.prevMonthDay, .nextMonthDay, .flatpickr-disabled) { color: #8495ad; }
+[data-dark] .ui-field::placeholder { color: #a6a6a6; }
+[data-dark] .flatpickr-day:is(.prevMonthDay, .nextMonthDay, .flatpickr-disabled) { color: #969696; }
 [data-dark] .flatpickr-day:not(.flatpickr-disabled):hover { background: var(--dark-raised); border-color: var(--dark-border); }
-[data-dark] .flatpickr-day:is(.selected, .startRange, .endRange) { background: #0369a1; border-color: #0369a1; color: #fff; }
+[data-dark] .flatpickr-day:is(.selected, .startRange, .endRange) { background: var(--dark-primary); border-color: var(--dark-primary); color: #fff; }
 [data-dark] .flatpickr-months :is(.flatpickr-prev-month, .flatpickr-next-month) svg { fill: var(--dark-muted); }
 
 [data-dark] :is(.border-slate-100, .border-slate-200, .ui-field, .ui-action-edit, .dialog-actions,
     .dialog-layout > :first-child, .account-menu, .managed-accounts tr, .managed-accounts td, .mobile-nav) {
     border-color: var(--dark-border);
 }
-[data-dark] .ui-field:focus { border-color: var(--dark-accent); }
+[data-dark] .ui-field:focus { border-color: #007acc; box-shadow: 0 0 0 2px rgb(0 122 204 / 24%); }
+[data-dark] :is(.dialog-button, .ui-icon-edit, .create-trip):focus-visible { outline-color: var(--dark-accent); }
+[data-dark] :is(.ui-control.bg-\[\#0284c7\], .ui-control.bg-sky-700) { background-color: var(--dark-primary); }
+[data-dark] :is(.ui-control.hover\:bg-\[\#0369a1\], .ui-control.hover\:bg-sky-800):enabled:hover { background-color: var(--dark-primary-hover); }
+[data-dark] .ui-control:disabled.disabled\:bg-slate-100 { background-color: var(--dark-raised); color: var(--dark-muted); }
 [data-dark] :is(.text-sky-700, .text-sky-800, .text-sky-900, .text-sky-950, .dialog-status, .account-text-button,
-    .trip-list-section :is(h1, h2) i, .trip-settings, .trip-shared-access, .trip-icon, .mobile-nav :is(a, button),
+    .text-\[\#0284c7\], .trip-list-section :is(h1, h2) i, .trip-settings, .trip-shared-access, .trip-icon, .mobile-nav :is(a, button),
     .account-sync-status i:not(.text-emerald-300, .text-amber-300, .text-rose-300)) {
     color: var(--dark-accent);
 }
-[data-dark] :is(.bg-sky-50, .bg-sky-100, .trip-icon), [data-dark] .mobile-nav::before { background-color: #203a52; }
+[data-dark] :is(.bg-sky-50, .bg-sky-100, .trip-icon) { background-color: var(--dark-info-surface); }
+[data-dark] .mobile-nav::before, [data-dark] .ui-filter[aria-pressed="true"] { background-color: var(--dark-selection); }
+[data-dark] :is(.mobile-nav [aria-current="true"], .ui-filter[aria-pressed="true"]) { color: #fff; }
 [data-dark] .mobile-nav { box-shadow: 0 7px 22px rgb(0 0 0 / 35%); }
-[data-dark] .border-sky-200 { border-color: #355b78; }
-[data-dark] :is(.bg-rose-50, .dialog-button-danger, #trip-settings-delete:enabled:hover, #trip-settings-delete) { background-color: #3b2635; }
-[data-dark] :is(.border-rose-200, .dialog-button-danger, #trip-settings-delete) { border-color: #754456; }
+[data-dark] :is(.border-sky-200, .border-\[\#accdde\], .border-\[\#8fc7e5\]) { border-color: var(--dark-info-border); }
+[data-dark] :is(.bg-rose-50, .dialog-button-danger, .dialog-button.ui-action-revoke, #trip-settings-delete) { background-color: #3e2d2b; }
+[data-dark] :is(.dialog-button.ui-action-revoke:enabled:hover, #trip-settings-delete:enabled:hover) { background-color: #523530; }
+[data-dark] :is(.border-rose-200, .dialog-button-danger, .dialog-button.ui-action-revoke, #trip-settings-delete) { border-color: #75463d; }
 [data-dark] :is(.text-rose-600, .text-rose-700, .text-red-700, .place-required-label > span,
-    .account-sync-status .text-rose-300, .dialog-button-danger, #trip-list-status.is-error) { color: #fda4af; }
-[data-dark] :is(.text-amber-800, .text-orange-800, .account-sync-status .text-amber-300) { color: #fcd199; }
-[data-dark] :is(.bg-orange-50, .hover\:bg-orange-100:hover) { background-color: #3d3127; }
-[data-dark] :is(.border-orange-200, .hover\:border-orange-300:hover) { border-color: #755234; }
+    .account-sync-status .text-rose-300, .dialog-button-danger, .dialog-button.ui-action-revoke, #trip-list-status.is-error) { color: var(--dark-error); }
+[data-dark] :is(.text-amber-800, .text-orange-700, .text-orange-800, .text-\[\#8a4519\], .text-\[\#5e2f14\],
+    .account-sync-status .text-amber-300) { color: var(--dark-warning); }
+[data-dark] :is(.bg-orange-50, .bg-\[\#ffeedc\], .hover\:bg-orange-100:hover) { background-color: #3b3224; }
+[data-dark] :is(.border-orange-200, .border-\[\#efbc8e\], .hover\:border-orange-300:hover) { border-color: #665334; }
 
 [data-dark] .trips > li::before { background: var(--dark-surface); border-color: var(--dark-border); }
-[data-dark] .trips > li:has(.trip:hover)::before { background: #203a52; border-color: var(--dark-accent); }
-[data-dark] #account-theme[aria-pressed="true"] { color: var(--dark-accent); border-color: var(--dark-accent); }
+[data-dark] .trips > li:has(.trip:hover)::before { background: var(--dark-hover); border-color: var(--dark-accent); }
+[data-dark] #account-theme { color: var(--dark-accent); border-color: var(--dark-accent); }
