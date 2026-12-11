@@ -16,10 +16,12 @@ const files = {
   '/js/itinerary.js': 'text/javascript; charset=utf-8',
   '/images/頭像-01.png': 'image/png',
   '/images/logo-03.png': 'image/png',
-  '/images/bg.png': 'image/png'
+  '/images/bg.png': 'image/png',
+  '/images/bottom-bg.png': 'image/png',
+  '/images/trip-banner.jpg': 'image/jpeg'
 };
 const assets = Object.fromEntries(Object.entries(files).map(([path, type]) => {
-  const binary = type === 'image/png';
+  const binary = type.startsWith('image/');
   let body = fs.readFileSync('.' + path, binary ? 'base64' : 'utf8');
   if (path === '/js/itinerary.js') {
     body = body.replace(/const sheetsEndpoint = '[^']*'/, "const sheetsEndpoint = ''");

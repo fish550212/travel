@@ -38,10 +38,10 @@
     <link rel="stylesheet" href="./css/account.css">
     <link rel="stylesheet" href="./css/controls.css">
 </head>
-<body class="site-background bg-slate-50 text-slate-600 min-h-screen flex flex-col">
+<body class="site-background trip-page bg-slate-50 text-slate-600 min-h-screen flex flex-col">
 
-    <!-- 頂部導航列：改為單一清新水藍色（無漸層） -->
-    <header class="page-header bg-[#0a507b] text-slate-50 shadow-sm sticky  top-0 z-50">
+    <!-- 頂部導航列 -->
+    <header class="page-header">
         <div class="page-header-inner flex flex-row justify-between items-center gap-2 sm:gap-3">
             <div class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
                 <a id="back-to-trip-list" href="./index.html" aria-label="返回我的旅程" title="返回我的旅程" class="ui-icon-16 ui-control ui-small ui-square inline-grid shrink-0 place-items-center text-sky-100 hover:bg-white/10"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></a>
@@ -59,13 +59,13 @@
                     <i class="fa-solid fa-rotate-right"></i> 重置行程
                 </button>
 
-                <button id="open-stay" type="button" aria-label="查看住宿資訊" aria-haspopup="dialog" aria-controls="trip-stay" title="住宿資訊" class="ui-icon-16 ui-control ui-small ui-square inline-grid shrink-0 place-items-center text-sky-100 hover:bg-white/10">
+                <button id="open-stay" type="button" aria-label="查看住宿資訊" aria-haspopup="dialog" aria-controls="trip-stay" title="住宿資訊" class="header-action ui-icon-16 ui-control ui-small ui-square inline-grid shrink-0 place-items-center text-sky-100 hover:bg-white/10">
                     <i class="fa-solid fa-bed text-sm" aria-hidden="true"></i>
                 </button>
-                <button id="edit-trip-title" hidden type="button" disabled aria-label="旅程編輯" title="旅程編輯" class="ui-icon-16 ui-control ui-small ui-square inline-grid shrink-0 place-items-center text-sky-100 hover:bg-white/10 disabled:opacity-50">
+                <button id="edit-trip-title" hidden type="button" disabled aria-label="旅程編輯" title="旅程編輯" class="header-action ui-icon-16 ui-control ui-small ui-square inline-grid shrink-0 place-items-center text-sky-100 hover:bg-white/10 disabled:opacity-50">
                     <i class="fa-solid fa-suitcase-rolling text-sm" aria-hidden="true"></i>
                 </button>
-                <button id="account-button" class="ui-control ui-small ui-square ui-icon-16 account-icon" aria-controls="account-menu" type="button" aria-label="登入／註冊" title="登入／註冊" hidden>
+                <button id="account-button" class="header-action ui-control ui-small ui-square ui-icon-16 account-icon" aria-controls="account-menu" type="button" aria-label="登入／註冊" title="登入／註冊" hidden>
                     <i class="fa-solid fa-user" aria-hidden="true"></i>
                 </button>
             </div>

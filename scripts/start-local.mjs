@@ -65,7 +65,10 @@ const assets = new Map([
   ['/index.html', html], ['/code_artifact.html', html],
   ['/js/index.js', js], ['/js/itinerary.js', js], ['/js/account.js', js],
   ['/css/index.css', css], ['/css/itinerary.css', css], ['/css/controls.css', css], ['/css/account.css', css],
-  ['/images/頭像-01.png', 'image/png'], ['/images/logo-03.png', 'image/png'], ['/images/bg.png', 'image/png']
+  ['/images/頭像-01.png', 'image/png'], ['/images/logo-03.png', 'image/png'], ['/images/bg.png', 'image/png'],
+  ['/images/bottom-bg.png', 'image/png'], ['/images/trip-banner.jpg', 'image/jpeg'],
+  ['/images/trip-banner-01.png', 'image/png'], ['/images/trip-banner-02.png', 'image/png'],
+  ['/images/trip-banner-03.png', 'image/png'], ['/images/trip-banner-04.png', 'image/png']
 ]);
 const apiOptions = {includeExample:false, mapsPreview:mapsPreviewResponse};
 

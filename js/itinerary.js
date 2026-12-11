@@ -981,6 +981,13 @@ function updateDayTabsShadow(tabs) {
     tabs.classList.toggle('has-more-days', hiddenDays);
 }
 
+function positionDayTabMarker(tabs) {
+    const selected = document.getElementById('tab-' + currentDay);
+    if (!selected?.offsetWidth) return;
+    tabs.style.setProperty('--day-tab-marker-width', selected.offsetWidth + 'px');
+    tabs.style.setProperty('--day-tab-marker-offset', selected.offsetLeft + 'px');
+}
+
 function sizeDayTabs(tabs) {
     const availableWidth = tabs.clientWidth;
     if (!availableWidth || !tabs.firstElementChild) return;
@@ -996,6 +1003,7 @@ function sizeDayTabs(tabs) {
         tabs.style.setProperty('--day-tab-width', tabWidth + 'px');
     }
     updateDayTabsShadow(tabs);
+    positionDayTabMarker(tabs);
 }
 
 function renderTripDays() {
@@ -1412,11 +1420,11 @@ function updateSelectedDay() {
         const button = document.getElementById('tab-' + day);
         const selected = day === currentDay;
         button.setAttribute('aria-pressed', String(selected));
-        button.classList.toggle('bg-[#0284c7]', selected);
         button.classList.toggle('text-white', selected);
         button.classList.toggle('text-slate-500', !selected);
         button.classList.toggle('hover:bg-slate-200', !selected);
     }
+    positionDayTabMarker(document.getElementById('trip-day-tabs'));
 }
 
 function switchTripView(event, view) {
@@ -1840,7 +1848,10 @@ function renderItinerary(animateEditMode = false) {
                             ${item.tag ? `<span class="text-xs text-slate-600 font-medium">${item.tag}</span>` : ''}
                         </div>
                         <div class="grid gap-3">
-                            <h4 class="text-[18px] font-bold text-slate-800"><span data-stop-time ${arrivalTime ? '' : 'hidden'} class="mr-2 rounded-md bg-sky-50 px-2 py-0.5 text-sm text-sky-900">${arrivalTime}</span><button type="button" data-place-info aria-haspopup="dialog" class="break-words text-left">${item.name}</button></h4>
+                            <h4 class="stop-place-heading text-[18px] font-bold text-slate-800">
+                                <span data-stop-time ${arrivalTime ? '' : 'hidden'} class="rounded-md bg-sky-50 px-2 py-0.5 text-sm text-sky-900">${arrivalTime}</span>
+                                <button type="button" data-place-info aria-haspopup="dialog" class="break-words">${item.name}</button>
+                            </h4>
                             <p data-stop-reminder-preview ${currentReminder ? '' : 'hidden'} class="text-[14px] text-rose-600 font-bold bg-rose-50 px-2.5 py-1 rounded-md border border-rose-200 w-fit"><i class="fa-solid fa-clock mr-1 text-xs" aria-hidden="true"></i><span>${escapeHtml(currentReminder)}</span></p>
                             <p data-note-preview ${currentNote ? '' : 'hidden'} class="whitespace-pre-wrap break-words text-sm text-slate-600">${escapeHtml(currentNote)}</p>
                         </div>

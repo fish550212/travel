@@ -1,7 +1,55 @@
+const banner = document.getElementById('trip-banner');
+if (banner) {
+    const bannerNumber = String(1 + Math.floor(Math.random() * 4)).padStart(2, '0');
+    const bannerImage = new Image();
+    banner.dataset.banner = bannerNumber;
+    bannerImage.addEventListener('load', () => {
+        banner.style.setProperty('--trip-banner-image', 'url("' + bannerImage.src + '")');
+    }, {once: true});
+    bannerImage.src = './images/trip-banner-' + bannerNumber + '.png';
+}
+
 const list = document.getElementById('trips');
 const card = list.firstElementChild;
 const sharedTrips = document.getElementById('shared-trips');
 const exploreTrips = document.getElementById('explore-trips');
+const tripSearch = document.getElementById('trip-search');
+const tripSearchStatus = document.getElementById('trip-search-status');
+const clearTripSearch = document.getElementById('clear-trip-search');
+
+function normalizeTripSearch(value) {
+    return value.normalize('NFKC').toLowerCase().replace(/(\d)[.-](?=\d)/g, '$1/').trim();
+}
+
+function applyTripSearch() {
+    const query = normalizeTripSearch(tripSearch.value);
+    const terms = query ? query.split(/\s+/) : [];
+    let matchCount = 0;
+    for (const entries of [list, sharedTrips, exploreTrips]) {
+        for (const entry of entries.children) {
+            if (entry.hidden) continue;
+            const text = normalizeTripSearch(entry.textContent + ' ' + (entry.dataset.tripDates || ''));
+            const matches = terms.every(term => text.includes(term));
+            entry.toggleAttribute('data-search-hidden', !matches);
+            if (matches && !entries.closest('[hidden]')) matchCount++;
+        }
+    }
+    clearTripSearch.hidden = !tripSearch.value;
+    tripSearchStatus.hidden = !query || matchCount > 0;
+    tripSearchStatus.textContent = tripSearchStatus.hidden ? '' : '找不到符合的旅程。';
+}
+
+tripSearch.addEventListener('input', applyTripSearch);
+document.getElementById('trip-search-form').addEventListener('submit', event => {
+    event.preventDefault();
+    applyTripSearch();
+});
+clearTripSearch.addEventListener('click', () => {
+    tripSearch.value = '';
+    applyTripSearch();
+    tripSearch.focus();
+});
+
 const sharedTripsEmpty = document.getElementById('shared-trips-empty');
 const exploreTripsEmpty = document.getElementById('explore-trips-empty');
 const create = document.getElementById('create-trip');
@@ -402,10 +450,15 @@ function refreshLocalTripCard() {
     const title = (fromFile && preview.get('title')) || draft?.title;
     const departure = (fromFile && preview.get('departureDate')) || draft?.dateRange?.departureDate || draft?.dates?.day1;
     const returning = (fromFile && preview.get('returnDate')) || draft?.dateRange?.returnDate || draft?.dates?.day3;
-    if (title) card.querySelector('strong').textContent = title;
+    if (title) {
+        const name = card.querySelector('strong');
+        name.textContent = title;
+        name.title = title;
+    }
     if (departure && returning) {
         const dates = card.querySelector('.trip-dates');
         dates.textContent = formatTripDates(departure, returning);
+        card.dataset.tripDates = departure + ' ' + returning;
         dates.hidden = false;
     }
 }
@@ -436,13 +489,16 @@ async function openTripSharing(trip) {
 function renderTripCard(trip, canManage = false, showAccess = false) {
     const entry = card.cloneNode(true);
     entry.hidden = false;
+    entry.dataset.tripDates = (trip.departureDate || '') + ' ' + (trip.returnDate || '');
     const settings = entry.querySelector('.trip-settings');
     const canCopy = canManage || showAccess;
     const canShare = canManage || (showAccess && trip.canEdit);
     settings.hidden = !canCopy;
     settings.setAttribute('aria-label', '「' + trip.title + '」行程設定');
     entry.querySelector('a').href = tripUrl(trip.id);
-    entry.querySelector('strong').textContent = trip.title;
+    const name = entry.querySelector('strong');
+    name.textContent = trip.title;
+    name.title = trip.title;
     const dates = entry.querySelector('.trip-dates');
     dates.textContent = formatTripDates(trip.departureDate, trip.returnDate);
     dates.hidden = !dates.textContent;
@@ -469,6 +525,7 @@ async function fetchTrips() {
     if (!cloudHosted && !githubHosted) {
         refreshLocalTripCard();
         card.hidden = false;
+        applyTripSearch();
         showTripListStatus('');
         list.removeAttribute('aria-busy');
         showSync('fa-desktop', '本機預覽');
@@ -502,6 +559,7 @@ async function fetchTrips() {
         sharedTripsEmpty.textContent = account ? '目前沒有共享旅程。' : '登入後可查看共享旅程。';
         sharedTripsEmpty.hidden = shared.length > 0;
         exploreTripsEmpty.hidden = explore.length > 0;
+        applyTripSearch();
         showTripListStatus(own.length ? '' : cloudHosted ? '目前沒有自己的旅程。' : '目前沒有可觀看的旅程。');
         if (!hasLoadedTrips) document.getElementById('trip-list-page').classList.add('data-reveal');
         hasLoadedTrips = true;

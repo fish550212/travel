@@ -1,3 +1,22 @@
+function initializeHeaderScroll() {
+    const header = document.querySelector('body > header');
+    if (!header) return;
+
+    const panes = [...document.querySelectorAll('.trip-pane-scroll')];
+    const update = () => {
+        const scrolled = window.scrollY > 0 || document.body.scrollTop > 0 ||
+            panes.some(pane => pane.clientHeight > 0 && pane.scrollTop > 0);
+        header.toggleAttribute('data-scrolled', scrolled);
+    };
+
+    window.addEventListener('scroll', update, {capture: true, passive: true});
+    window.addEventListener('resize', update);
+    window.addEventListener('pageshow', update);
+    update();
+}
+
+initializeHeaderScroll();
+
 function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
     let signedIn;
     const accountLink = new URLSearchParams(window.location.hash.slice(1));
