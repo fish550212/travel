@@ -13,7 +13,7 @@ body { margin: 0; background: #f8fafc; color: #1e293b; font-family: "Noto Sans T
 .brand > .account-icon { grid-column: 2; justify-self: end; }
 #trip-list-page {
     --trip-section-gutter: 20px;
-    --trip-search-spacing: 16px;
+    --trip-search-spacing: 36px;
     --trip-search-height: 64px;
     --trip-banner-fade-depth: 96px;
     --banner-header-offset: calc(var(--page-header-height) + env(safe-area-inset-top, 0px));
@@ -25,8 +25,8 @@ body { margin: 0; background: #f8fafc; color: #1e293b; font-family: "Noto Sans T
     isolation: isolate;
     display: flex;
     align-items: center;
-    min-block-size: clamp(340px, 30vw, 430px);
-    padding-block: calc(var(--banner-header-offset) + .5rem) 5.25rem;
+    min-block-size: clamp(348px, calc(30vw + 8px), 438px);
+    padding-block: calc(var(--banner-header-offset) + .5rem) 5.75rem;
     padding-inline: var(--trip-section-gutter);
     color: #102b48;
 }
@@ -67,9 +67,11 @@ body { margin: 0; background: #f8fafc; color: #1e293b; font-family: "Noto Sans T
 .trip-banner .create-trip { --control-radius: 999px; }
 .trip-list-search {
     position: relative;
+    inset-block-start: 18px;
+    inline-size: calc(100% - 2 * var(--trip-section-gutter));
     max-inline-size: 36rem;
     margin-block: calc(-.5 * (var(--trip-banner-fade-depth) + var(--trip-search-height))) 0;
-    margin-inline: var(--trip-section-gutter);
+    margin-inline: auto;
     padding-block-end: calc((var(--trip-banner-fade-depth) - var(--trip-search-height)) / 2);
 }
 .trip-list-search + .trip-list-panel {
@@ -148,7 +150,7 @@ body { margin: 0; background: #f8fafc; color: #1e293b; font-family: "Noto Sans T
 
 @media (width <= 640px) {
     .trip-banner {
-        padding-block-end: 5rem;
+        padding-block-end: 5.5rem;
     }
     .trip-banner::before {
         background-image: linear-gradient(90deg, rgb(235 244 255 / 95%), rgb(235 244 255 / 77%) 39%, transparent 76%), var(--trip-banner-image, url("../images/trip-banner.jpg"));
@@ -385,7 +387,7 @@ body { margin: 0; background: #f8fafc; color: #1e293b; font-family: "Noto Sans T
         --trip-search-height: 48px;
         --trip-banner-fade-depth: 80px;
     }
-    .trip-list-search { max-inline-size: 24rem; }
+    .trip-list-search { max-inline-size: none; }
     .trip-search-glass {
         gap: 8px;
         padding-inline: 14px 8px;

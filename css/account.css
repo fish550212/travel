@@ -61,6 +61,18 @@
 .account-icon:focus-visible { outline: 2px solid currentColor; }
 .account-icon:disabled { opacity: .6; cursor: wait; }
 
+.account-remember:not([hidden]) {
+    display: flex;
+    align-items: center;
+    justify-self: start;
+    gap: .5rem;
+    font-size: .875rem;
+    cursor: pointer;
+}
+.account-remember input {
+    margin: 0;
+    accent-color: var(--dark-accent, #0369a1);
+}
 .account-links {
     display: flex;
     justify-content: space-between;

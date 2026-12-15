@@ -43,6 +43,7 @@ function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
     let resetCooldownTimer;
     const accountEmail = accountForm.elements.namedItem('email');
     const accountPassword = accountForm.elements.namedItem('password');
+    const rememberAccount = accountForm.elements.namedItem('remember');
     const currentPassword = accountForm.elements.namedItem('currentPassword');
     const confirmPassword = accountForm.elements.namedItem('confirmPassword');
     const accountName = accountForm.elements.namedItem('displayName');
@@ -131,6 +132,9 @@ function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
             verify:'完成註冊','registration-sent':'註冊帳號','change-password':'修改密碼','change-name':'編輯名稱'}[mode];
         document.getElementById('account-title').textContent = title;
         document.getElementById('account-password-field').hidden = hidePassword;
+        document.getElementById('account-remember-field').hidden = !login;
+        rememberAccount.disabled = !login;
+        rememberAccount.checked = false;
         hidePasswords(accountForm);
         document.getElementById('account-links').hidden = !login;
         document.getElementById('account-back').hidden = login || changePassword || changeName;
@@ -214,7 +218,8 @@ function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
             const message = (action === 'reset' || action === 'new-password') && resetErrors[response.status];
             throw new Error(message || errors[response.status] || '目前無法完成帳號操作。');
         }
-        if (['reset','new-password','register','change-password'].includes(action)) return;
+        if (action === 'new-password') return response.json();
+        if (['reset','register','change-password'].includes(action)) return;
         if (action === 'logout') applyTheme(false);
         if (['login','verify'].includes(action)) restoreTheme((await response.json()).account);
         if (action === 'verify') clearAccountLink();
@@ -550,7 +555,10 @@ function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
             button.addEventListener('click', () => showPassword(input, button, input.type === 'password'));
         }
     }
-    accountDialog.addEventListener('close', () => hidePasswords(accountForm));
+    accountDialog.addEventListener('close', () => {
+        accountPassword.value = '';
+        hidePasswords(accountForm);
+    });
     editManagedAccountForm.addEventListener('reset', () => {
         editManagedAccountStatus.textContent = '';
         hidePasswords(editManagedAccountForm);
@@ -654,6 +662,7 @@ function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
         if (accountSubmit.disabled) return;
         const action = accountSubmit.value;
         const {confirmPassword:confirmation, ...fields} = Object.fromEntries(new FormData(accountForm));
+        if (action === 'login') fields.remember = rememberAccount.checked;
         accountStatus.textContent = '';
         if (['new-password','change-password'].includes(action)) {
             if (fields.password !== confirmation) {
@@ -666,7 +675,7 @@ function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
         if (action === 'verify') fields.token = verificationToken;
         for (const button of accountForm.querySelectorAll('button')) button.disabled = true;
         try {
-            await changeAccount(action, fields);
+            const result = await changeAccount(action, fields);
             if (action === 'reset') {
                 resetCooldownUntil = Date.now() + resetCooldownMs;
                 sessionStorage.setItem(resetCooldownKey, String(resetCooldownUntil));
@@ -682,9 +691,14 @@ function initializeAccount({refreshAccount, reportError, handleLinks = false}) {
             if (['new-password','change-password'].includes(action)) {
                 clearAccountLink();
                 await refreshAccount();
+                if (!accountDialog.open) return;
                 showAccountMode('login');
                 accountStatus.textContent = '密碼已更新，請用新密碼登入。';
-                accountEmail.focus();
+                if (action === 'new-password') {
+                    accountEmail.value = result.email ?? '';
+                    accountPassword.value = fields.password;
+                }
+                (accountEmail.value ? accountSubmit : accountEmail).focus();
                 return;
             }
             accountDialog.close();

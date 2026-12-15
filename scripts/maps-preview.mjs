@@ -1,5 +1,9 @@
-const googleHost = /^(?:(?:www|maps)\.)?google\.(?:com(?:\.tw)?|tw)$/;
+const googleHost = /^(?:(?:www|maps)\.)?google\.(?:com(?:\.(?:tw|hk|sg))?|tw|co\.(?:jp|kr|uk))$/;
 const taiwanAddress = /(?:[0-9]{3,6}\s*)?(?:臺灣|台灣)?\s*[\p{Script=Han}]{2,3}[縣市]\s*[\p{Script=Han}]{1,3}?[鄉鎮市區].*/u;
+const foodCategory = /餐[廳厅館馆飲饮]|菜[館馆]|小吃|麵店|麵館|麵食|飯館|餃子|牛排館|冰品|豆花|茶飲|糕餅|烘焙|早午餐|熟食|燒烤|滷味|零食吧|米果店|咖啡|甜[點点]|冰店|飲料|早餐|便當|火鍋店|烘焙坊|麵包店|拉麵店|壽司店|美食廣場|café|\b(?:restaurants?|cafes?|baker(?:y|ies)|bistros?|coffee shop|food court|snack bar|rice cracker shop|meal takeaway|ice cream shop|dessert shop)\b/i;
+const attractionCategory = /景點|博物館|公園|風景區|遊樂園|美術館|紀念館|寺廟|觀景台|自然保護區|tourist attraction|museum|\bpark\b/i;
+const genericMapTitle = /^(?:Google Maps|Google\s*地圖)$/i;
+const mapTitleSuffix = /\s*[-–|]\s*(?:Google Maps|Google\s*地圖)$/i;
 const maxMapUrlLength = 2000;
 
 function validate(value) {
@@ -26,11 +30,17 @@ function decodeEntities(value) {
   });
 }
 
-function metadata(html, property) {
+function attributes(tag) {
+  return Object.fromEntries([...tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)]
+    .map(([, key, double, single]) => [key.toLowerCase(), double ?? single]));
+}
+
+function metadata(html, key) {
   for (const match of html.matchAll(/<meta\s+(?:[^"'<>]|"[^"]*"|'[^']*')*>/gi)) {
-    const attrs = Object.fromEntries([...match[0].matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)]
-      .map(([, key, double, single]) => [key.toLowerCase(), double ?? single]));
-    if (attrs.property === property) return decodeEntities(attrs.content ?? '').trim();
+    const attrs = attributes(match[0]);
+    if ([attrs.property, attrs.name, attrs.itemprop].includes(key)) {
+      return decodeEntities(attrs.content ?? '').trim();
+    }
   }
   return '';
 }
@@ -66,10 +76,15 @@ function weeklyHours(rows) {
 }
 
 async function placeDetails(html, url, fetchPage, options) {
-  const preload = html.match(/<link\s+href="(\/maps\/preview\/place\?[^"]+)"/i)?.[1];
-  if (!preload) return {};
   try {
-    const response = await fetchPage(new URL(decodeEntities(preload), url), options);
+    const href = [...html.matchAll(/<link\s+(?:[^"'<>]|"[^"]*"|'[^']*')*>/gi)]
+      .map(match => attributes(match[0]).href)
+      .find(href => href?.includes('/maps/preview/place?'));
+    if (!href) return {};
+    const preview = new URL(decodeEntities(href), url);
+    if (preview.origin !== url.origin || preview.username || preview.password ||
+        preview.pathname !== '/maps/preview/place') return {};
+    const response = await fetchPage(preview, options);
     if (!response.body) return {};
     if (!response.ok) {
       await response.body.cancel();
@@ -77,14 +92,14 @@ async function placeDetails(html, url, fetchPage, options) {
     }
     const text = await readText(response.body, 1500000);
     const place = JSON.parse(text.replace(/^\)\]\}'\s*/, ''))?.[6];
-    if (!Array.isArray(place) || typeof place[11] !== 'string') return {};
-    const location = place[2]?.[0] ?? place[39];
-    const categories = Array.isArray(place[13]) ? place[13].filter(category => typeof category === 'string') : [];
-    const restaurant = categories.some(category => /餐廳|小吃|零食吧|米果店|snack bar|rice cracker shop|咖啡|甜點|餐館|冰店|飲料|早餐|便當|restaurant|caf[eé]|bakery/i.test(category));
+    if (!Array.isArray(place)) return {};
+    const location = (Array.isArray(place[2]) ? place[2][0] : place[2]) || place[39];
+    const categories = Array.isArray(place[13]) ? place[13].filter(category => typeof category === 'string' && category.trim()) : [];
     return {
-      name:place[11],
+      name:typeof place[11] === 'string' ? place[11].trim() : '',
       location:typeof location === 'string' ? location : '',
-      type:categories.length ? (restaurant ? 'restaurant' : 'attraction') : '',
+      type:categories.some(category => foodCategory.test(category)) ? 'restaurant' :
+        categories.some(category => attractionCategory.test(category)) ? 'attraction' : '',
       hours:weeklyHours(place[203]?.[0])
     };
   } catch {
@@ -123,22 +138,38 @@ export async function previewMap(value, fetchPage = fetch) {
   if (short) return {};
 
   const segment = url.pathname.match(/^\/maps\/(?:place|search)\/([^/@]+)/)?.[1] ?? '';
-  let label = url.searchParams.get('query') || url.searchParams.get('q') ||
-    decodeURIComponent(segment.replace(/\+/g, ' '));
-  if (/^(?:[+-]?\d+(?:\.\d+)?\s*,|\d+°|place_id:)/i.test(label)) label = '';
-  const title = metadata(html, 'og:title').replace(/\s*[-–|]\s*(?:Google Maps|Google 地圖)$/i, '');
-  const [titleName, titleAddress] = title.split(/\s+·\s+/, 2);
-  const description = metadata(html, 'og:description');
+  const labels = [decodeURIComponent(segment.replace(/\+/g, ' ')), url.searchParams.get('query'), url.searchParams.get('q')]
+    .filter(label => label && !/^(?:[+-]?\d+(?:\.\d+)?\s*,|\d+°|place_id:|loc:)/i.test(label));
+  const [titleName, ...titleDetails] = metadata(html, 'og:title').replace(mapTitleSuffix, '').split(/\s+·\s+/);
+  const itemName = metadata(html, 'name').replace(mapTitleSuffix, '');
+  const rawTitle = html.match(/<title\b[^>]*>([^<]*)<\/title>/i)?.[1]?.trim() ?? '';
+  const pageName = mapTitleSuffix.test(rawTitle) ? decodeEntities(rawTitle.replace(mapTitleSuffix, '')) : '';
+  const description = metadata(html, 'og:description') || metadata(html, 'description');
+  const descriptionDetails = description.split(/\s+·\s+/);
   const details = await placeDetails(html, url, fetchPage, options);
-  const addressInLabel = label.match(taiwanAddress);
-  const address = details.location || titleAddress || description.split(/\s+·\s+/).find(part => taiwanAddress.test(part))?.match(taiwanAddress)?.[0] ||
-    addressInLabel?.[0] || '';
-  const nameFromLabel = addressInLabel ? label.slice(0, addressInLabel.index).replace(/[\s,，]+$/, '') : label;
-  const name = details.name || (/^(?:Google Maps|Google 地圖)$/i.test(titleName) ? nameFromLabel : titleName || nameFromLabel);
+  const candidates = [details.name, titleName, itemName, pageName, ...labels]
+    .filter(candidate => candidate && !genericMapTitle.test(candidate));
+  let name = '';
+  let labelAddress = '';
+  for (const candidate of candidates) {
+    const match = candidate.match(taiwanAddress);
+    if (!match) {
+      name ||= candidate;
+      continue;
+    }
+    const parts = match[0].match(/^(.+?號(?:之\d+)?(?:\s*\d+樓)?)[\s,，]+(.+)$/u);
+    labelAddress ||= parts?.[1] || match[0];
+    name ||= candidate.slice(0, match.index).replace(/[\s,，]+$/, '') || parts?.[2]?.trim() || '';
+  }
+  const address = details.location || [...titleDetails, ...descriptionDetails].find(part => taiwanAddress.test(part))?.match(taiwanAddress)?.[0] ||
+    labelAddress || (titleDetails.length === 1 && !foodCategory.test(titleDetails[0]) ? titleDetails[0] : '');
+  const hasFoodCategory = [...titleDetails, ...descriptionDetails]
+    .some(part => foodCategory.test(part) && !taiwanAddress.test(part));
+  const type = details.type || (hasFoodCategory || foodCategory.test(name) ? 'restaurant' : '');
   return {
     name:name.slice(0, 100), location:address.slice(0, 300),
     ...(resolvedMapUrl ? {resolvedMapUrl} : {}),
-    ...(details.type ? {type:details.type} : {}),
+    ...(type ? {type} : {}),
     ...(details.hours ? {hours:details.hours} : {})
   };
 }

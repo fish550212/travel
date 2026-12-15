@@ -298,7 +298,7 @@
                         <p id="place-location-hint" class="text-xs text-slate-600">貼上 Google 地圖網址會自動查詢<span class="place-map-retry-hint">，也可以按放大鏡查詢</span><span class="place-map-search-hint">，也可以按鍵盤上的「搜尋」重試</span>。</p>
                         <p id="place-map-status" role="status" hidden class="text-xs text-sky-700"></p>
                     </div>
-                    <label class="block text-sm"><span class="place-required-label"><span aria-hidden="true">*</span>分類</span><select name="type" class="ui-field ui-control ui-large block w-full mt-1.5"><option value="attraction">景點</option><option value="restaurant">美食</option></select></label>
+                    <label class="block text-sm"><span class="place-required-label"><span aria-hidden="true">*</span>分類</span><select name="type" required class="ui-field ui-control ui-large block w-full mt-1.5"><option value="" disabled selected>請選擇分類</option><option value="attraction">景點</option><option value="restaurant">美食</option></select></label>
                     <label class="block text-sm"><span class="place-required-label"><span aria-hidden="true">*</span>地點名稱</span><input name="name" required maxlength="100" placeholder="輸入地點名稱" class="ui-field ui-control ui-large block w-full mt-1.5"></label>
                     <div class="dialog-fields grid-cols-1 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
                         <label class="block text-sm"><span class="place-required-label"><span aria-hidden="true">*</span>地址</span><input name="location" maxlength="300" placeholder="輸入地址" class="ui-field ui-control ui-large block w-full mt-1.5"></label>

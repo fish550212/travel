@@ -76,6 +76,17 @@ async function signIn(action, email) {
 const owner = await signIn('register','owner@example.test');
 const other = await signIn('register','other@example.test');
 const login = await signIn('login','OWNER@example.test');
+for (const remember of [false,true]) {
+  const response = await send('/api/account',{method:'POST',body:{action:'login',email:'owner@example.test',password,remember}});
+  assert.equal(response.status,200);
+  const cookie = response.headers.get('Set-Cookie');
+  assert.match(cookie,/HttpOnly; SameSite=Lax/);
+  assert.match(cookie,/; Secure$/);
+  assert.equal(cookie.includes('Max-Age='),remember);
+  if (remember) assert.match(cookie,/Max-Age=604800/);
+  const session = cookie.split(';')[0];
+  assert.equal((await (await send('/api/account',{cookie:session})).json()).account.email,'owner@example.test');
+}
 
 const mapUrl = 'https://maps.app.goo.gl/example';
 let mapLookups = 0;
@@ -275,6 +286,9 @@ try {
   assert.equal((await setPassword(crypto.randomUUID() + crypto.randomUUID(),'new12345')).status,410);
   const attempts = await Promise.all([setPassword(token,'new12345'),setPassword(token,'new12345')]);
   assert.deepEqual(attempts.map(response => response.status).sort(),[200,410]);
+  const completedReset = attempts.find(response => response.ok);
+  assert.deepEqual(await completedReset.json(),{account:null,email:'owner@example.test'});
+  assert.equal(completedReset.headers.get('Cache-Control'),'no-store');
   assert.equal((await (await send(resetPath,{cookie:owner})).json()).account,null);
   assert.equal((await send(resetPath,{method:'POST',body:{action:'login',email:'owner@example.test',password}})).status,401);
   const fresh = await send(resetPath,{method:'POST',body:{action:'login',email:'owner@example.test',password:'new12345'}});

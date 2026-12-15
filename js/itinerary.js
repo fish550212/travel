@@ -178,6 +178,7 @@ function rebuildItems() {
 }
 let editingPlaceId = null;
 let inferredPlaceRegion = '';
+const googleMapHost = /^(?:(?:www|maps)\.)?google\.(?:com(?:\.(?:tw|hk|sg))?|tw|co\.(?:jp|kr|uk))$/;
 
 function placeRegionFromAddress(address) {
     const normalized = address.normalize('NFKC').replace(/\s+/g, '')
@@ -191,8 +192,7 @@ function placeRegionFromAddress(address) {
 function placeRegionFromMapUrl(value) {
     try {
         const url = new URL(value);
-        if (!/^https?:$/.test(url.protocol) ||
-            !/^(?:(?:www|maps)\.)?google\.(?:com(?:\.tw)?|tw)$/.test(url.hostname)) return '';
+        if (!/^https?:$/.test(url.protocol) || !googleMapHost.test(url.hostname)) return '';
         for (const key of ['query', 'q', 'address']) {
             const region = placeRegionFromAddress(url.searchParams.get(key) ?? '');
             if (region) return region;
@@ -265,7 +265,7 @@ async function lookupPlaceMap(manual) {
     let url;
     try { url = new URL(value); } catch {}
     if (url?.protocol !== 'https:' ||
-        !/^(?:share\.google|maps\.app\.goo\.gl|goo\.gl|(?:(?:www|maps)\.)?google\.(?:com(?:\.tw)?|tw))$/.test(url.hostname)) {
+        (!googleMapHost.test(url.hostname) && !['share.google','maps.app.goo.gl','goo.gl'].includes(url.hostname))) {
         if (manual) {
             showPlaceMapStatus('請輸入有效的 Google 地圖網址。');
             placeMapUrl.focus();
@@ -295,9 +295,9 @@ async function lookupPlaceMap(manual) {
         const replacingPlace = !!editingPlaceId && value !== lastPlaceMapUrl && resolvedMapUrl !== lastPlaceMapUrl;
         const placeName = placeForm.elements.namedItem('name');
         let filled = 0;
-        if ((!editingPlaceId || replacingPlace) && !placeTypeChanged && ['attraction','restaurant'].includes(type)) {
-            placeType.value = type;
-            filled++;
+        if ((!editingPlaceId || replacingPlace) && !placeTypeChanged) {
+            placeType.value = ['attraction','restaurant'].includes(type) ? type : '';
+            if (placeType.value) filled++;
         }
         const placeHours = placeForm.elements.namedItem('hours');
         for (const [field, text] of [[placeName, name], [placeAddress, location], [placeHours, hours]]) {
@@ -317,7 +317,10 @@ async function lookupPlaceMap(manual) {
         }
         if (filled || placeRegion.value !== previousRegion) lastPlaceMapUrl = placeMapUrl.value.trim();
         if (placeRegion.value && placeRegion.value !== previousRegion) filled++;
-        if (resolvedMapUrl) showPlaceMapStatus(filled ? '已展開地圖網址並帶入可用資料，請核對後儲存。' : '已展開地圖網址。');
+        const missing = [[placeName, '地點名稱'], [placeType, '分類'], [placeAddress, '地址'], [placeHours, '營業時間']]
+            .filter(([field]) => !field.value.trim()).map(([, label]) => label);
+        if (missing.length) showPlaceMapStatus('未取得' + missing.join('、') + '，請核對並補填。');
+        else if (resolvedMapUrl) showPlaceMapStatus(filled ? '已展開地圖網址並帶入可用資料，請核對後儲存。' : '已展開地圖網址。');
         else showPlaceMapStatus(filled ? '已帶入可用資料，請核對後儲存。' : '沒有可帶入的資料，可以手動填寫。');
     } catch {
         if (current()) showPlaceMapStatus('暫時無法查詢 Google 地圖，可以手動填寫。');
@@ -362,6 +365,7 @@ function openPlaceForm(id = null) {
     if (!builtIn) updatePlaceRegion();
     document.getElementById('place-error').textContent = '';
     document.getElementById('place-dialog').showModal();
+    if (!place) placeMapUrl.focus();
 }
 document.getElementById('place-form').addEventListener('submit', event => {
     event.preventDefault();

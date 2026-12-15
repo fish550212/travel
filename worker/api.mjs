@@ -74,9 +74,10 @@ async function currentAccountSession(request, db) {
     (stored.passwordVersion ?? null) === (session.passwordVersion ?? null) ? {sessionKey,session,accountId,record:stored} : null;
 }
 function accountCookie(url, token, seconds) {
-  return `${sessionCookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${url.protocol === 'https:' ? '; Secure' : ''}`;
+  const age = seconds === null ? '' : `; Max-Age=${seconds}`;
+  return `${sessionCookie}=${token}; Path=/; HttpOnly; SameSite=Lax${age}${url.protocol === 'https:' ? '; Secure' : ''}`;
 }
-async function signInAccount(request, db, url, record, status = 200) {
+async function signInAccount(request, db, url, record, {status = 200, remember = true} = {}) {
   const token = crypto.randomUUID() + crypto.randomUUID();
   await db.prepare("DELETE FROM itineraries WHERE substr(id,1,8) = 'session:' AND json_extract(payload,'$.expires') <= ?")
     .bind(Date.now()).run();
@@ -85,7 +86,7 @@ async function signInAccount(request, db, url, record, status = 200) {
   const previous = sessionId(request);
   if (previous) await db.prepare('DELETE FROM itineraries WHERE id = ?').bind('session:' + await keyDigest(previous)).run();
   const response = json({account:record.account}, status);
-  response.headers.set('Set-Cookie', accountCookie(url, token, sessionSeconds));
+  response.headers.set('Set-Cookie', accountCookie(url, token, remember ? sessionSeconds : null));
   return response;
 }
 const resetDuration = 15 * 60 * 1000;
@@ -141,7 +142,8 @@ async function finishAccountReset(request, env, url, {token,password}) {
   if (!await belowAccountLimit(db, 'reset-completion-rate', 30)) return json({error:'Too many attempts'}, 429);
   const digest = await keyDigest(token);
   const expired = () => json({error:'Reset link expired or invalid'}, 410);
-  const row = await db.prepare(`SELECT id FROM itineraries WHERE id LIKE 'account:%'
+  const row = await db.prepare(`SELECT id, json_extract(payload, '$.account.email') AS email
+    FROM itineraries WHERE id LIKE 'account:%'
     AND json_extract(payload, '$.reset.digest') = ? AND json_extract(payload, '$.reset.expires') > ?`)
     .bind(digest,Date.now()).first();
   if (!row) return expired();
@@ -152,7 +154,7 @@ async function finishAccountReset(request, env, url, {token,password}) {
   if (!updated.meta.changes) return expired();
   const previous = sessionId(request);
   if (previous) await db.prepare('DELETE FROM itineraries WHERE id = ?').bind('session:' + await keyDigest(previous)).run();
-  const response = json({account:null});
+  const response = json({account:null,email:row.email});
   response.headers.set('Set-Cookie', accountCookie(url, '', 0));
   return response;
 }
@@ -209,7 +211,7 @@ async function verifyRegistration(request, db, url, {token,password}) {
     .bind(await accountKey(email),JSON.stringify(record),pending.id,digest,Date.now()).run();
   if (!result.meta.changes) return json({error:'Verification link expired or invalid'}, 410);
   await db.prepare("DELETE FROM itineraries WHERE id = ? AND json_extract(payload,'$.digest') = ?").bind(pending.id,digest).run();
-  return signInAccount(request, db, url, record, 201);
+  return signInAccount(request, db, url, record, {status:201});
 }
 
 async function changeAccountPassword(request, env, url, account, {currentPassword,password}) {
@@ -298,7 +300,7 @@ async function accountRequest(request, env, url, origin, account) {
     await db.prepare(`UPDATE itineraries SET payload = json_patch(payload, ?)
       WHERE id = ? AND json_extract(payload, '$.digest') = ?`).bind(JSON.stringify(next),id,record.digest).run();
   }
-  return signInAccount(request, db, url, record);
+  return signInAccount(request, db, url, record, {remember:data.remember === undefined || data.remember === true});
 }
 
 function hasAdminVerification(auth, url) {

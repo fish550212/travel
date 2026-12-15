@@ -63,7 +63,6 @@ body {
     .place-card-actions .ui-control {
         --control-height: var(--control-small-height);
         --control-text: var(--control-small-text);
-        --control-radius: var(--control-small-radius);
     }
     .place-card-details { grid-column: 1 / -1; }
 }
@@ -441,7 +440,6 @@ body > .reorder-lifted {
         margin-inline: calc(-1 * var(--page-gutter) - 20px);
         padding-inline-start: max(var(--page-gutter), env(safe-area-inset-left));
         padding-inline-end: max(var(--page-gutter), env(safe-area-inset-right));
-        border-radius: 0;
     }
     .places-heading {
         position: sticky;
@@ -595,10 +593,10 @@ body > .reorder-lifted {
     :is(#trip-reminders, #trip-itinerary, #place-filters) { padding: 20px 24px 24px; }
     #trip-workspace .trip-content-card { padding: 16px; }
 }
-@media (width < 640px), (width >= 1200px) {
-    :is(#trip-reminders, #trip-itinerary, #place-filters) { border-radius: 15px; }
-    #trip-workspace .trip-content-card,
-    #trip-date-row { border-radius: 8px; }
-    #trip-workspace .trip-content-card:has(> .place-card-layout) { border-radius: 15px; }
-    #trip-workspace .ui-control { --control-radius: 8px; }
-}
+:is(#trip-reminders, #trip-itinerary, #place-filters) { border-radius: 15px; }
+#trip-workspace .trip-content-card,
+#trip-date-row { border-radius: 8px; }
+#trip-workspace .trip-content-card:has(> .place-card-layout) { border-radius: 15px; }
+#trip-workspace .ui-control,
+.trip-page > header .header-action { --control-radius: var(--control-large-radius); }
+.trip-page dialog.account-menu[open] { border-radius: var(--control-large-radius); }

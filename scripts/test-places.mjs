@@ -24,6 +24,37 @@ assert.deepEqual(await previewMap(shortMapUrl,async url => {
   return Response.redirect('https://example.test/maps/place/test');
 }),{});
 
+const street = '265宜蘭縣羅東鎮信義里中正北路157號';
+const offlineMap = label => previewMap('https://www.google.com/maps/place/' + encodeURIComponent(label),
+  async () => new Response(null, {status:503}));
+assert.deepEqual(await offlineMap(street + ' 測試麵館'), {name:'測試麵館',location:street,type:'restaurant'});
+assert.deepEqual(await offlineMap(street), {name:'',location:street});
+
+const restaurantShortUrl = 'https://maps.app.goo.gl/restaurant';
+const restaurantMapsUrl = 'https://www.google.co.kr/maps?cid=42';
+const restaurantPlace = [];
+restaurantPlace[2] = ['110臺北市信義區市府路45號'];
+restaurantPlace[13] = ['中菜館'];
+const restaurantPreview = await previewMap(restaurantShortUrl,async url => {
+  if (url.href === restaurantShortUrl) return Response.redirect(restaurantMapsUrl);
+  if (url.href === restaurantMapsUrl) {
+    return new Response(`<meta property="og:title" content="Google Maps">
+      <meta itemprop="name" content="測試餐廳">
+      <link rel="preload" href='/maps/preview/place?cid=42&amp;hl=zh-TW'></head>`,
+    {headers:{'Content-Type':'text/html'}});
+  }
+  assert.equal(url.href,'https://www.google.co.kr/maps/preview/place?cid=42&hl=zh-TW');
+  return Response.json([null,null,null,null,null,null,restaurantPlace]);
+});
+assert.deepEqual(restaurantPreview,{
+  name:'測試餐廳',location:'110臺北市信義區市府路45號',type:'restaurant',resolvedMapUrl:restaurantMapsUrl
+});
+assert.deepEqual(await previewMap(restaurantMapsUrl,async () => new Response(
+  `<title>另一家餐廳 - Google 地圖</title>
+    <meta name="description" content="4.7 · 美食廣場 · 110臺北市信義區市府路45號"></head>`,
+  {headers:{'Content-Type':'text/html'}}
+)),{name:'另一家餐廳',location:'110臺北市信義區市府路45號',type:'restaurant'});
+
 for (const category of ['小食/零食吧', '米果店', 'Snack bar', 'Rice cracker shop']) {
   const place = [];
   place[11] = '廣興做粿林場店';
@@ -36,6 +67,7 @@ for (const category of ['小食/零食吧', '米果店', 'Snack bar', 'Rice crac
 
 const partialPlace = [];
 partialPlace[11] = 'Partial hours';
+partialPlace[13] = ['博物館'];
 partialPlace[203] = [[
   [null, 7, null, [['10:00–18:00']]],
   [null, 2, null, [['休息']]],
@@ -48,7 +80,9 @@ const lookupPartialHours = rows => {
     : new Response('<link href="/maps/preview/place?test=hours"></head>', {headers:{'Content-Type':'text/html'}}));
 };
 assert.equal((await lookupPartialHours(partialPlace[203][0])).hours,'週二 休息\n週日 10:00–18:00');
-assert.equal((await lookupPartialHours([])).hours,undefined);
+const museumPreview = await lookupPartialHours([]);
+assert.equal(museumPreview.hours,undefined);
+assert.equal(museumPreview.type,'attraction');
 
 // Exercise the page's real handlers with a small DOM and a persistent cloud stub.
 const nodes = new Map();
@@ -58,6 +92,7 @@ function element() {
     setAttribute(name,value){attributes.set(name,value);},getAttribute(name){return attributes.get(name) ?? null;},
     removeAttribute(name){attributes.delete(name);},appendChild(child){this.children.push(child);},addEventListener(name,fn){this.listeners[name]=fn;},
     elements:{namedItem(name){return document.getElementById('field-' + name);}},
+    focus(){document.activeElement=this;},
     reset(){},showModal(){this.open=true;},close(){this.open=false;}};
 }
 const document = {hidden:false,getElementById(id){if (!nodes.has(id)) nodes.set(id,element()); return nodes.get(id);},createElement:element,querySelectorAll(){return [];}};
@@ -76,6 +111,7 @@ const context = vm.createContext({document,URL,URLSearchParams,window:{addEventL
       if (mapLookupStatus !== 200) return new Response(null,{status:mapLookupStatus});
       const requestedUrl = new URLSearchParams(url.split('?')[1]).get('url');
       if (requestedUrl === replacementMapUrl) return Response.json(replacementPreview);
+      if (requestedUrl === restaurantShortUrl || requestedUrl === restaurantMapsUrl) return Response.json(restaurantPreview);
       assert.equal(requestedUrl,shortMapUrl);
       return Response.json(mapPreview);
     }
@@ -110,6 +146,7 @@ placeAddress.value = '臺北市中正區忠孝西路一段1號';
 placeAddress.listeners.input();
 assert.equal(placeRegion.value,'手動地區');
 const mapField = document.getElementById('field-mapUrl');
+assert.equal(document.activeElement, mapField);
 placeAddress.value = '';
 placeRegion.value = '';
 const mapAddress = encodeURIComponent('262 宜蘭縣礁溪鄉中山路一段1號');
@@ -126,6 +163,20 @@ await run('lookupPlaceMap(false)');
 assert.equal(mapField.value,longMapUrl);
 assert.equal(document.getElementById('field-name').value,'測試店家');
 assert.equal(placeAddress.value,'');
+const placeName = document.getElementById('field-name');
+const placeType = document.getElementById('field-type');
+placeName.value = '';
+placeType.value = 'attraction';
+mapField.value = restaurantShortUrl;
+await run('lookupPlaceMap(false)');
+assert.equal(mapField.value,restaurantMapsUrl);
+assert.equal(placeName.value,restaurantPreview.name);
+assert.equal(placeAddress.value,restaurantPreview.location);
+assert.equal(placeType.value,'restaurant');
+placeType.value = 'attraction';
+placeType.listeners.change();
+await run('lookupPlaceMap(true)');
+assert.equal(placeType.value,'attraction');
 mapField.value = shortMapUrl;
 for (const [code, message] of [[401,'請重新登入後再查詢 Google 地圖。'],[429,'地圖查詢太頻繁，請稍後再試。']]) {
   mapLookupStatus = code;
