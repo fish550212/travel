@@ -80,7 +80,7 @@ async function placeDetails(html, url, fetchPage, options) {
     if (!Array.isArray(place) || typeof place[11] !== 'string') return {};
     const location = place[2]?.[0] ?? place[39];
     const categories = Array.isArray(place[13]) ? place[13].filter(category => typeof category === 'string') : [];
-    const restaurant = categories.some(category => /餐廳|小吃|咖啡|甜點|餐館|冰店|飲料|早餐|便當|restaurant|caf[eé]|bakery/i.test(category));
+    const restaurant = categories.some(category => /餐廳|小吃|零食吧|米果店|snack bar|rice cracker shop|咖啡|甜點|餐館|冰店|飲料|早餐|便當|restaurant|caf[eé]|bakery/i.test(category));
     return {
       name:place[11],
       location:typeof location === 'string' ? location : '',

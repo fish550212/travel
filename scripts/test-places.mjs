@@ -24,6 +24,16 @@ assert.deepEqual(await previewMap(shortMapUrl,async url => {
   return Response.redirect('https://example.test/maps/place/test');
 }),{});
 
+for (const category of ['小食/零食吧', '米果店', 'Snack bar', 'Rice cracker shop']) {
+  const place = [];
+  place[11] = '廣興做粿林場店';
+  place[13] = [category];
+  const preview = await previewMap(longMapUrl, async url => url.pathname === '/maps/preview/place'
+    ? Response.json([null,null,null,null,null,null,place])
+    : new Response('<link href="/maps/preview/place?test=snacks"></head>', {headers:{'Content-Type':'text/html'}}));
+  assert.equal(preview.type, 'restaurant', category);
+}
+
 const partialPlace = [];
 partialPlace[11] = 'Partial hours';
 partialPlace[203] = [[
