@@ -370,7 +370,14 @@ body > header[data-scrolled]::before {
 }
 body > header :is(#trip-header-dates, #completed-counter) { color: #475569; }
 body > header .fa-solid { color: var(--dark-accent, #0369a1); }
+@keyframes header-action-enter {
+    from { transform: translateX(var(--slide-distance)); opacity: 0; }
+    35% { opacity: 1; }
+    to { transform: translateX(0); opacity: 1; }
+}
+
 body > header .header-action {
+    --header-enter: header-action-enter 950ms cubic-bezier(.35, 0, .2, 1) backwards;
     --header-glass-tint: rgb(255 255 255 / 50%);
     --header-glass-hover: rgb(255 255 255 / 68%);
     --header-glass-solid: #f3f8fc;

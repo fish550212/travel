@@ -2052,7 +2052,10 @@ document.getElementById('trip-day-tabs').addEventListener('scroll', event => upd
 window.addEventListener('DOMContentLoaded', initFirebase, {once:true});
 if (!githubHosted && !localPreview && !useSheets && typeof mountItineraryAccount === 'function') {
     const reportAccountError = message => updateSyncStatus(message, 'text-rose-300', 'fa-circle-exclamation');
+    const header = document.querySelector('.page-header');
+    header.classList.add('account-loading');
     void mountItineraryAccount(reportAccountError)
+        .finally(() => header.classList.remove('account-loading'))
         .then(refreshItinerarySyncStatus)
         .catch(() => reportAccountError('暫時無法載入帳戶。'));
 }

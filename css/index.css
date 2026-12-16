@@ -8,6 +8,13 @@ body { margin: 0; background: #f8fafc; color: #1e293b; font-family: "Noto Sans T
     padding-right: max(var(--page-gutter), env(safe-area-inset-right, 0px));
 }
 .brand { display: grid; grid-template-columns: 1fr auto; align-items: center; }
+@media (prefers-reduced-motion: no-preference) {
+    .brand > #account-button:not([hidden]) {
+        --slide-distance: 1rem;
+        animation: var(--header-enter);
+    }
+}
+
 .brand-label { display: flex; align-items: center; gap: .75rem; font-weight: 700; }
 [data-dark] body > header:not([data-scrolled]) .brand-label { color: #1e293b; }
 .brand > .account-icon { grid-column: 2; justify-self: end; }
@@ -383,7 +390,8 @@ body { margin: 0; background: #f8fafc; color: #1e293b; font-family: "Noto Sans T
 @media (width < 640px) {
     #trips { grid-template-columns: minmax(0, 1fr); }
     #trip-list-page {
-        --trip-section-gutter: 15px;
+        --page-gutter: 20px;
+        --trip-section-gutter: 0px;
         --trip-search-height: 48px;
         --trip-banner-fade-depth: 80px;
     }
@@ -395,7 +403,7 @@ body { margin: 0; background: #f8fafc; color: #1e293b; font-family: "Noto Sans T
     .trip-search-glass > i,
     .trip-search-glass input { font-size: 16px; }
     #clear-trip-search { flex-basis: 44px; block-size: 44px; }
-    .trip-list-search + .trip-list-panel { padding-block-end: 0; }
+    #trip-list-page > .trip-list-panel { padding: 0; }
     .trip-list-section :is(h1, h2) { font-size: 18px; line-height: 1.25; }
     .trip-heading-icon { inline-size: 18px; block-size: 18px; }
 }

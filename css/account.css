@@ -23,6 +23,9 @@
 }
 .account-fields .ui-field { width: 100%; }
 .account-fields [hidden] { display: none; }
+#account-form > .dialog-body:has(> #account-current-password-field:not([hidden])) {
+    padding-block: 20px;
+}
 #admin-passkey-dialog .dialog-body button { justify-self: start; }
 .admin-passkey-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 :root {

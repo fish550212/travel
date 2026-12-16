@@ -573,6 +573,25 @@ body > .reorder-lifted {
 
 #open-stay[hidden] { display: none; }
 
+@media (prefers-reduced-motion: no-preference) {
+    .trip-page > header #account-button { z-index: 2; }
+    .trip-page > header #edit-trip-title { z-index: 1; }
+    .trip-page > header :is(#open-stay, #edit-trip-title) {
+        --button-step: calc(100% + .5rem);
+        --slide-distance: var(--button-step);
+    }
+    .trip-page > header #open-stay:has(~ #edit-trip-title:not([hidden])) {
+        --slide-distance: calc(2 * var(--button-step));
+    }
+    .trip-page:has(#trip-workspace[aria-busy="true"]) > header :is(#open-stay, #edit-trip-title),
+    .trip-page > header.account-loading :is(#open-stay, #edit-trip-title) {
+        visibility: hidden;
+    }
+    .trip-page:has(#trip-workspace:not([aria-busy])) > header:not(.account-loading):has(#account-button:not([hidden])) :is(#open-stay, #edit-trip-title) {
+        animation: var(--header-enter);
+    }
+}
+
 #itinerary-sync-notice {
     padding: .75rem 1rem;
     color: #9f1239;
