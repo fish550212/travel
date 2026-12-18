@@ -20,7 +20,6 @@ body {
 }
 .trip-section,
 #place-filters,
-.trip-content-card,
 .place-empty-state {
     box-shadow: var(--trip-card-shadow);
 }
