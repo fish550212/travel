@@ -107,6 +107,15 @@ assert.equal((await save(shortened,3)).status,200);
 assert.deepEqual((await (await send(path,{cookie})).json()).tripData,shortened);
 
 db.prepare("UPDATE itineraries SET payload = json_set(payload, '$.editLock', json('{\"digest\":\"old\"}')) WHERE id = ?").run(id);
+const coverPath = '/api/trip-share?mode=cover&trip=' + id;
+assert.equal((await send(coverPath,{method:'POST',body:{cover:'01'}})).status,404);
+assert.equal((await send(coverPath,{method:'POST',cookie,body:{cover:'05'}})).status,400);
+const photo = 'data:image/jpeg;base64,/9j/' + 'AQID'.repeat(19992) + '/9k=';
+assert.equal((await send(coverPath,{method:'POST',cookie,body:{cover:photo}})).status,200);
+assert.equal((await (await send('/api/trips',{cookie})).json()).trips.find(t => t.id === id).cover,photo);
+assert.equal((await send(coverPath,{method:'POST',cookie,body:{cover:''}})).status,200);
+assert.equal((await send(coverPath,{method:'POST',cookie,body:{cover:'02'}})).status,200);
+assert.equal((await (await send('/api/trips',{cookie})).json()).trips.find(t => t.id === id).cover,'02');
 const share = await send('/api/trip-share?mode=view&trip=' + id,{method:'POST',cookie});
 assert.equal(share.status,200);
 assert.equal((await send('/api/trip-share?mode=public&trip=' + id,{method:'POST',cookie})).status,200);

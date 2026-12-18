@@ -624,6 +624,7 @@ async function handleTripRequest(request, env, url, origin, github, includeExamp
       const {results} = await env.DB.prepare(`WITH viewer(account_id) AS (VALUES (?)),
         visible_trips AS (
         SELECT trip.id, json_extract(trip.payload, '$.title') AS title,
+        json_extract(trip.payload, '$.cover') AS cover,
         json_extract(trip.payload, '$.accountId') AS accountId,
         json_extract(trip.payload, '$.visibility') AS visibility,
         json_extract(trip.payload, '$.share.digest') IS NOT NULL AS hasShare,
@@ -656,6 +657,7 @@ async function handleTripRequest(request, env, url, origin, github, includeExamp
       const trips = results.filter(row => !row.deleted && row.id.startsWith('trip-')).map(row => ({
         id:row.id,
         ...tripAccess(row),
+        cover:row.cover,
         title:row.title || '新旅程',departureDate:row.departureDate,returnDate:row.returnDate
       }));
       const original = results.find(row => row.id === 'owner-itinerary');
@@ -664,6 +666,7 @@ async function handleTripRequest(request, env, url, origin, github, includeExamp
       if ((original || showExample) && !original?.deleted) trips.push({
         id:null,
         ...tripAccess(original),
+        cover:original?.cover,
         title:original?.title || '宜蘭旅行',
         departureDate:original?.departureDate || (includeExample ? '2026-12-12' : null),
         returnDate:original?.returnDate || (includeExample ? '2026-12-14' : null)
@@ -717,7 +720,7 @@ async function handleTripRequest(request, env, url, origin, github, includeExamp
   if (user !== 'owner-itinerary' && !/^trip-[0-9a-f-]{36}$/.test(user)) return json({error:'Invalid trip'}, 400);
   const row = await env.DB.prepare('SELECT payload, revision FROM itineraries WHERE id = ?').bind(user).first();
   const stored = row ? JSON.parse(row.payload) : null;
-  const {editLock, accountId, share, editors, visibility, ...visibleTrip} = stored ?? {};
+  const {editLock, accountId, share, editors, visibility, cover, ...visibleTrip} = stored ?? {};
   const ownsTrip = !!accountId && accountId === account?.id;
   const isEditor = !!(account && accountId && share?.digest && visibility !== 'owner' &&
     Object.hasOwn(editors ?? {}, account.id));
@@ -734,6 +737,16 @@ async function handleTripRequest(request, env, url, origin, github, includeExamp
     }
     if (request.method !== 'POST') return json({error:'Method not allowed'}, 405);
     if (origin !== url.origin) return json({error:'Trip not found'}, 404);
+    if (mode === 'cover') {
+      const value = (await request.json().catch(() => null))?.cover;
+      if (typeof value !== 'string' || value.length > 80000 ||
+          !/^(?:0[1-4]|data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2})?$/.test(value))
+        return json({error:'Invalid cover'},400);
+      const result = await env.DB.prepare(`UPDATE itineraries SET payload = json_set(payload, '$.cover', ?)
+        WHERE id = ? AND json_extract(payload, '$.accountId') = ?
+        AND coalesce(json_extract(payload, '$.deleted'), 0) = 0`).bind(value,user,account.id).run();
+      return result.meta.changes ? json({ok:true}) : json({error:'Trip not found'},404);
+    }
     if (['private','public','owner'].includes(mode)) {
       const result = await env.DB.prepare(`UPDATE itineraries
         SET payload = CASE WHEN ? = 'owner' THEN json_set(json_remove(payload, '$.share', '$.editors'), '$.visibility', 'owner')
@@ -903,6 +916,7 @@ async function handleTripRequest(request, env, url, origin, github, includeExamp
   }
   const payload = JSON.stringify(clean);
   const result = await env.DB.prepare(`UPDATE itineraries SET payload = json_set(?, '$.share', json_extract(payload, '$.share'),
+    '$.cover', json_extract(payload, '$.cover'),
     '$.editors', json_extract(payload, '$.editors'),
     '$.visibility', coalesce(json_extract(payload, '$.visibility'), 'private')),
     revision = revision + 1 WHERE id = ? AND revision = ? AND json_extract(payload, '$.deleted') IS NULL

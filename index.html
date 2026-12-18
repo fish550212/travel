@@ -131,6 +131,7 @@
             <h2 id="trip-settings-title" tabindex="-1" autofocus></h2>
             <div class="dialog-body trip-settings-options">
                 <button id="trip-settings-share" class="ui-control ui-large dialog-button ui-action-edit" type="button">旅程權限與分享</button>
+                <button id="trip-settings-cover" class="ui-control ui-large dialog-button ui-action-edit" type="button">更換封面</button>
                 <button id="trip-settings-copy" class="ui-control ui-large dialog-button ui-action-edit" type="button">複製旅程</button>
                 <button id="trip-settings-delete" class="ui-control ui-large dialog-button ui-action-edit" type="button">刪除旅程</button>
             </div>
@@ -138,6 +139,23 @@
                 <button id="trip-settings-close" class="ui-control ui-large dialog-button ui-action-edit dialog-close" type="button">關閉</button>
             </div>
         </div>
+    </dialog>
+    <dialog id="cover-dialog" class="remove-dialog" aria-labelledby="cover-title">
+        <form class="dialog-layout">
+            <h2 id="cover-title">更換封面</h2>
+            <div class="dialog-body trip-settings-options">
+                <div id="cover-preview"></div>
+                <div id="cover-options"></div>
+                <input hidden type="file" accept="image/*" id="cover-file">
+                <button type="button" id="cover-upload" class="ui-control ui-large dialog-button ui-action-edit">上傳照片</button>
+                <button type="button" id="cover-reset" class="ui-control ui-large dialog-button ui-action-edit">恢復預設</button>
+                <span role="status"></span>
+            </div>
+            <div class="dialog-actions">
+                <button type="button" id="cover-cancel" class="ui-control ui-large dialog-button ui-action-edit">取消</button>
+                <button class="ui-control ui-large dialog-button ui-action-edit dialog-close">儲存</button>
+            </div>
+        </form>
     </dialog>
     <dialog id="remove-trip-dialog" class="remove-dialog" aria-labelledby="remove-trip-title" aria-describedby="remove-trip-description">
         <form method="dialog" class="dialog-layout">

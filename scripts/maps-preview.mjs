@@ -90,6 +90,12 @@ async function placeDetails(html, url, fetchPage, options) {
       await response.body.cancel();
       return {};
     }
+    // A binary preview cannot be parsed as JSON. Refresh the place page
+    // for a new preload URL rather than downloading the same binary again.
+    if (response.headers.get('content-type')?.startsWith('application/octet-stream')) {
+      await response.body.cancel();
+      return null;
+    }
     const text = await readText(response.body, 1500000);
     const place = JSON.parse(text.replace(/^\)\]\}'\s*/, ''))?.[6];
     if (!Array.isArray(place)) return {};
@@ -146,7 +152,21 @@ export async function previewMap(value, fetchPage = fetch) {
   const pageName = mapTitleSuffix.test(rawTitle) ? decodeEntities(rawTitle.replace(mapTitleSuffix, '')) : '';
   const description = metadata(html, 'og:description') || metadata(html, 'description');
   const descriptionDetails = description.split(/\s+·\s+/);
-  const details = await placeDetails(html, url, fetchPage, options);
+  let details = await placeDetails(html, url, fetchPage, options);
+  for (let attempt = 0; details === null && attempt < 2 && !signal.aborted; attempt++) {
+    try {
+      const page = await fetchPage(url, options);
+      if (!page.ok || !page.body || !page.headers.get('content-type')?.includes('text/html')) {
+        await page.body?.cancel();
+        break;
+      }
+      const refreshed = await readText(page.body, 128000, '</head>');
+      details = await placeDetails(refreshed, url, fetchPage, options);
+    } catch {
+      break;
+    }
+  }
+  details ??= {};
   const candidates = [details.name, titleName, itemName, pageName, ...labels]
     .filter(candidate => candidate && !genericMapTitle.test(candidate));
   let name = '';

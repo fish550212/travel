@@ -32,6 +32,26 @@ assert.deepEqual(await offlineMap(street), {name:'',location:street});
 
 const restaurantShortUrl = 'https://maps.app.goo.gl/restaurant';
 const restaurantMapsUrl = 'https://www.google.co.kr/maps?cid=42';
+for (const failures of [1, 3]) {
+  let pages = 0;
+  const result = await previewMap('https://www.google.com/maps/place/北后寺', async url => {
+    if (url.pathname !== '/maps/preview/place') {
+      return new Response(`<link href="/maps/preview/place?attempt=${++pages}"></head>`,
+        {headers:{'Content-Type':'text/html'}});
+    }
+    if (Number(url.searchParams.get('attempt')) <= failures) {
+      return new Response(new Uint8Array([1,2]), {headers:{'Content-Type':'application/octet-stream'}});
+    }
+    const temple = [];
+    temple[2] = ['264宜蘭縣員山鄉尚德村八甲路4號'];
+    temple[13] = ['寺廟'];
+    temple[203] = [[[null,3,null,[['休息']]]]];
+    return Response.json([null,null,null,null,null,null,temple]);
+  });
+  assert.equal(pages, Math.min(failures + 1, 3));
+  assert.deepEqual(result, failures === 3 ? {name:'北后寺',location:''} :
+    {name:'北后寺',location:'264宜蘭縣員山鄉尚德村八甲路4號',type:'attraction',hours:'週三 休息'});
+}
 const restaurantPlace = [];
 restaurantPlace[2] = ['110臺北市信義區市府路45號'];
 restaurantPlace[13] = ['中菜館'];

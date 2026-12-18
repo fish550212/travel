@@ -486,8 +486,123 @@ async function openTripSharing(trip) {
     }
 }
 
+const coverButton = document.getElementById('trip-settings-cover');
+const coverDialog = document.getElementById('cover-dialog');
+const coverPreview = document.getElementById('cover-preview');
+const coverOptions = document.getElementById('cover-options');
+const coverFile = document.getElementById('cover-file');
+const coverStatus = coverDialog.querySelector('[role=status]');
+let pendingCover = '';
+let coverBusy = false;
+
+function applyCover(element, value) {
+    element.style.removeProperty('--trip-cover-image');
+    element.dataset.cover = /^0[1-4]$/.test(value) ? value : '';
+    if (value?.startsWith('data:image/jpeg;base64,')) {
+        element.style.setProperty('--trip-cover-image', 'url("' + value + '")');
+    }
+}
+
+function previewCover(value) {
+    pendingCover = value || '';
+    applyCover(coverPreview, pendingCover);
+    if (!pendingCover) {
+        coverPreview.style.setProperty('--trip-cover-image',
+            getComputedStyle(selectedTripSettings.entry).getPropertyValue('--trip-cover-image'));
+    }
+    for (const option of coverOptions.children) {
+        option.setAttribute('aria-pressed', String(option.dataset.cover === pendingCover));
+    }
+    coverStatus.textContent = pendingCover ? '' : '預設封面會依旅程排列順序變換。';
+}
+
+for (const value of ['01','02','03','04']) {
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.dataset.cover = value;
+    option.setAttribute('aria-label', '插畫 ' + value);
+    option.onclick = () => previewCover(value);
+    coverOptions.append(option);
+}
+coverButton.onclick = () => {
+    tripSettingsDialog.close();
+    previewCover(selectedTripSettings.trip.cover);
+    coverDialog.showModal();
+};
+document.getElementById('cover-reset').onclick = () => previewCover('');
+document.getElementById('cover-cancel').onclick = () => coverDialog.close();
+document.getElementById('cover-upload').onclick = () => coverFile.click();
+coverDialog.oncancel = event => { if (coverBusy) event.preventDefault(); };
+function setCoverBusy(busy) {
+    coverBusy = busy;
+    for (const button of coverDialog.querySelectorAll('button')) button.disabled = busy;
+}
+coverFile.onchange = async () => {
+    const file = coverFile.files[0];
+    if (!file) return;
+    coverFile.value = '';
+    setCoverBusy(true);
+    coverStatus.textContent = '處理照片中…';
+    let photo;
+    try {
+        photo = await createImageBitmap(file);
+        const canvas = document.createElement('canvas');
+        canvas.width = 400;
+        canvas.height = 300;
+        const scale = Math.max(400 / photo.width, 300 / photo.height);
+        const w = photo.width * scale, h = photo.height * scale;
+        canvas.getContext('2d').drawImage(photo, (400-w)/2, (300-h)/2, w, h);
+        for (const quality of [.84,.7,.5,.35]) {
+            const data = canvas.toDataURL('image/jpeg', quality);
+            if (data.length <= 80000) return previewCover(data);
+        }
+        throw new Error();
+    } catch {
+        coverStatus.textContent = '無法處理這張照片，請改用其他圖片。';
+    } finally {
+        photo?.close();
+        setCoverBusy(false);
+    }
+};
+coverDialog.querySelector('form').onsubmit = async event => {
+    event.preventDefault();
+    if (coverBusy) return;
+    const {trip,entry} = selectedTripSettings;
+    const params = new URLSearchParams({mode:'cover'});
+    if (trip.id) params.set('trip', trip.id);
+    setCoverBusy(true);
+    coverStatus.textContent = '儲存中…';
+    try {
+        const response = await fetchTripApi('api/trip-share?' + params, {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({cover:pendingCover})
+        });
+        if (!response.ok) {
+            const {error} = await response.json().catch(() => ({}));
+            if (error === 'Invalid sharing permission') {
+                coverStatus.textContent = '伺服器尚未更新。請保留此視窗，待服務重新啟動後再按儲存。';
+            } else if ([403,404].includes(response.status)) {
+                coverStatus.textContent = '無法修改封面，請確認登入狀態與旅程權限。';
+            } else if (error === 'Invalid cover' || response.status === 413) {
+                coverStatus.textContent = '圖片格式或大小不符，請重新選擇照片。';
+            } else {
+                coverStatus.textContent = '封面儲存失敗（' + response.status + '），請稍後再試。';
+            }
+            return;
+        }
+        trip.cover = pendingCover;
+        applyCover(entry.querySelector('.trip'), pendingCover);
+        coverDialog.close();
+    } catch {
+        coverStatus.textContent = '封面儲存失敗，請稍後再試。';
+    } finally {
+        setCoverBusy(false);
+    }
+};
+
 function renderTripCard(trip, canManage = false, showAccess = false) {
     const entry = card.cloneNode(true);
+    applyCover(entry.querySelector('.trip'), trip.cover);
     entry.hidden = false;
     entry.dataset.tripDates = (trip.departureDate || '') + ' ' + (trip.returnDate || '');
     const settings = entry.querySelector('.trip-settings');
@@ -513,6 +628,7 @@ function renderTripCard(trip, canManage = false, showAccess = false) {
         selectedTripSettings = {trip,entry,button:settings};
         tripSettingsTitle.textContent = trip.title;
         tripSettingsShare.hidden = !canShare;
+        coverButton.hidden = !canManage || githubHosted;
         tripSettingsShare.textContent = canManage ? '旅程權限與分享' : '分享網址';
         tripSettingsCopy.textContent = canManage ? '複製旅程' : '複製到我的旅程';
         tripSettingsDelete.hidden = !canManage;

@@ -316,6 +316,16 @@ html:not([data-trip-preloaded]) #trip-workspace[aria-busy="true"] > #trip-loadin
 .place-schedule-actions > button.ui-control {
     font-size: 14px;
 }
+:root:not([data-dark]) .place-schedule-actions > button.ui-control:enabled {
+    background: #e9f3ff;
+    color: #00528e;
+    border: 1px solid #92bade;
+}
+:root:not([data-dark]) .place-schedule-actions > button.ui-control:enabled:hover {
+    background: #d4e7ff;
+    color: #00528e;
+    border: 1px solid #6e99c0;
+}
 
 @media (width >= 1024px) {
     dialog,
@@ -499,12 +509,23 @@ body > header .header-action:focus-visible {
 [data-dark] .trip-settings:enabled:hover { color: var(--dark-text); }
 [data-dark] :is(.bg-sky-50, .bg-sky-100) { background-color: var(--dark-info-surface); }
 [data-dark] .trip-icon { background-color: #3c5166; }
-[data-dark] .ui-filter[aria-pressed="true"] { background-color: var(--dark-selection); }
-[data-dark] .ui-filter[aria-pressed="true"] { color: #fff; }
+[data-dark] #place-filters .ui-filter {
+    color: #999999;
+    border: 1px solid transparent;
+}
+[data-dark] #place-filters .ui-filter[aria-pressed="true"] {
+    color: #fff;
+    background-color: #4c4c4c;
+    border: 1px solid #6a6a6a;
+}
 [data-dark] :is(.border-sky-200, .border-\[\#accdde\], .border-\[\#8fc7e5\]) { border-color: var(--dark-info-border); }
 [data-dark] :is(.bg-rose-50, .dialog-button-danger, .dialog-button.ui-action-revoke, #trip-settings-delete) { background-color: #3e2d2b; }
 [data-dark] :is(.dialog-button.ui-action-revoke:enabled:hover, #trip-settings-delete:enabled:hover) { background-color: #523530; }
 [data-dark] :is(.border-rose-200, .dialog-button-danger, .dialog-button.ui-action-revoke, #trip-settings-delete) { border-color: #75463d; }
+[data-dark] #trip-settings-delete {
+    border-color: #963725;
+    background-color: #601d15;
+}
 [data-dark] :is(#day-reminders-list > li, #itinerary-list [data-stop-reminder-preview]) {
     background-color: #5c3737;
     border: 1px solid #855151;
@@ -553,7 +574,7 @@ body > header .header-action:focus-visible {
     }
 }
 
-[data-dark] .trip-content-card:is([data-stop-index], .reorder-lifted) { background-color: #3f3f3f; }
+/* [data-dark] .trip-content-card:is([data-stop-index], .reorder-lifted) { background-color: #3f3f3f; } */
 [data-dark] .trip-content-card:has(> .place-card-layout) { background: var(--dark-surface); }
 [data-dark] .place-card-actions .ui-action-edit {
     border-color: #5e5e5e;
@@ -565,6 +586,17 @@ body > header .header-action:focus-visible {
         border-color: #737373;
         background-color: #4f4f54;
     }
+}
+[data-dark] .place-schedule-actions > select.ui-control {
+    border-color: #5e5e5e;
+}
+[data-dark] .place-schedule-actions > button.ui-control:enabled {
+    background-color: #203d5a57;
+    border: 1px solid #3b76b3;
+    color: #55a6fa;
+}
+[data-dark] .place-schedule-actions > button.ui-control:enabled:hover {
+    background-color: #15486b;
 }
 [data-dark] .place-schedule-actions > button.ui-control:disabled {
     background-color: var(--dark-hover);
