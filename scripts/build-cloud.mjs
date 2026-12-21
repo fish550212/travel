@@ -7,6 +7,7 @@ const pages = {
   '/code_artifact.html': fs.readFileSync('code_artifact.html', 'utf8')
 };
 const files = {
+  '/images/food-banner-01.png': 'image/png',
   '/css/index.css': 'text/css; charset=utf-8',
   '/css/account.css': 'text/css; charset=utf-8',
   '/css/itinerary.css': 'text/css; charset=utf-8',
@@ -35,7 +36,7 @@ export default {async fetch(request,env) {
   const url = new URL(request.url);
   const path = url.pathname;
   try {
-    if (['/api/itinerary','/api/trips','/api/account','/api/admin/accounts','/api/admin/passkey','/api/trip-share','/api/maps-preview'].includes(path)) {
+    if (['/api/itinerary','/api/food','/api/trips','/api/account','/api/admin/accounts','/api/admin/passkey','/api/trip-share','/api/maps-preview'].includes(path)) {
       return await api(request,env,{mapsPreview:mapsPreviewResponse});
     }
     const pagePath = path === '/' ? '/index.html' : path;

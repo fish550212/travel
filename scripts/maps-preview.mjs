@@ -106,6 +106,8 @@ async function placeDetails(html, url, fetchPage, options) {
       location:typeof location === 'string' ? location : '',
       type:categories.some(category => foodCategory.test(category)) ? 'restaurant' :
         categories.some(category => attractionCategory.test(category)) ? 'attraction' : '',
+      category:categories[0],
+      rating:place[4]?.[7],
       hours:weeklyHours(place[203]?.[0])
     };
   } catch {
@@ -113,7 +115,7 @@ async function placeDetails(html, url, fetchPage, options) {
   }
 }
 
-export async function previewMap(value, fetchPage = fetch) {
+export async function previewMap(value, fetchPage = fetch, food = false) {
   let {url, short} = validate(value);
   const wasShort = short;
   const signal = AbortSignal.timeout(8000);
@@ -190,6 +192,11 @@ export async function previewMap(value, fetchPage = fetch) {
     name:name.slice(0, 100), location:address.slice(0, 300),
     ...(resolvedMapUrl ? {resolvedMapUrl} : {}),
     ...(type ? {type} : {}),
+    ...(food ? {
+      category:details.category || descriptionDetails.find(part=>foodCategory.test(part) && !taiwanAddress.test(part)) || '',
+      rating:Number(details.rating)>0 && Number(details.rating)<=5 ? Number(details.rating).toFixed(1) : '',
+      note:descriptionDetails.find(part=>part.length>12 && !taiwanAddress.test(part) && !part.includes('★') && !part.includes(name))?.slice(0,500) || ''
+    } : {}),
     ...(details.hours ? {hours:details.hours} : {})
   };
 }
@@ -199,7 +206,7 @@ export async function mapsPreviewResponse(url) {
   const headers = {'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store'};
   try {
     if (!mapUrl || mapUrl.length > maxMapUrlLength) throw new Error('invalid_map_url');
-    return new Response(JSON.stringify(await previewMap(mapUrl)), {headers});
+    return new Response(JSON.stringify(await previewMap(mapUrl, fetch, url.searchParams.get('food')==='1')), {headers});
   } catch {
     return new Response(JSON.stringify({error:'invalid_map_url'}), {status:400, headers});
   }

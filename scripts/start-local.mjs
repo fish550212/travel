@@ -62,6 +62,7 @@ const html = 'text/html; charset=utf-8';
 const js = 'text/javascript; charset=utf-8';
 const css = 'text/css; charset=utf-8';
 const assets = new Map([
+  ...['01','02','03','04'].map(n => ['/images/food-banner-'+n+'.png', 'image/png']),
   ['/index.html', html], ['/code_artifact.html', html],
   ['/js/index.js', js], ['/js/itinerary.js', js], ['/js/account.js', js],
   ['/css/index.css', css], ['/css/itinerary.css', css], ['/css/controls.css', css], ['/css/account.css', css],
@@ -101,7 +102,7 @@ async function serve(incoming, outgoing, publicSite) {
     url.search = queryStart < 0 ? '' : incoming.url.slice(queryStart);
     const apiHeaders = new Headers(incoming.headers);
     apiHeaders.delete('oai-authenticated-user-email');
-    if (['/api/trips', '/api/itinerary', '/api/account', '/api/admin/accounts', '/api/admin/passkey', '/api/trip-share', '/api/maps-preview'].includes(url.pathname)) {
+    if (['/api/food','/api/trips', '/api/itinerary', '/api/account', '/api/admin/accounts', '/api/admin/passkey', '/api/trip-share', '/api/maps-preview'].includes(url.pathname)) {
       const options = {method:incoming.method, headers:apiHeaders};
       if (!['GET', 'HEAD'].includes(incoming.method)) {
         options.body = Readable.toWeb(incoming);

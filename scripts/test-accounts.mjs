@@ -75,6 +75,29 @@ async function signIn(action, email) {
 }
 const owner = await signIn('register','owner@example.test');
 const other = await signIn('register','other@example.test');
+{
+  assert.equal((await send('/api/food')).status,401);
+  const read = async cookie => (await send('/api/food',{cookie})).json();
+  const list = await read(owner);
+  const item = {restaurant:'麵店',city:'臺北市',area:'大安區',address:'',category:'',rating:'4.5',
+    status:'沒吃過',hours:'',photo:'',note:'',mapUrl:'https://maps.google.com/'};
+  const write = cookie => send('/api/food',{cookie,method:'PUT',body:{...list,items:[item]}});
+  assert.equal((await write(owner)).status,200);
+  assert.equal((await write(owner)).status,409);
+  assert.equal((await write(other)).status,400);
+  assert.deepEqual((await read(owner)).items,[item]);
+  assert.deepEqual((await read(other)).items,[]);
+  const uploaded = await send('/api/food',{cookie:owner,method:'PUT',body:{...list,revision:1,
+    items:[{...item,photo:'data:image/jpeg;base64,/9j/2Q=='}]}});
+  assert.equal(uploaded.status,200);
+  const photo = (await uploaded.json()).photo;
+  const link = '/api/food?photo='+photo.slice(6);
+  assert.equal((await read(owner)).items[0].photo,photo);
+  assert.equal((await send(link,{cookie:owner})).headers.get('Content-Type'),'image/jpeg');
+  assert.equal((await send(link,{cookie:other})).status,404);
+  assert.equal((await send('/api/food',{cookie:owner,method:'PUT',body:{...list,revision:2}})).status,200);
+  assert.equal((await send(link,{cookie:owner})).status,404);
+}
 const login = await signIn('login','OWNER@example.test');
 for (const remember of [false,true]) {
   const response = await send('/api/account',{method:'POST',body:{action:'login',email:'owner@example.test',password,remember}});

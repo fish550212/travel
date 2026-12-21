@@ -30,14 +30,26 @@
     <link rel="icon" type="image/png" href="./images/頭像-01.png">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+TC:wght@400;600;700&display=swap">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="./css/index.css">
+    <link rel="stylesheet" href="./css/index.css?v=food46">
     <link rel="stylesheet" href="./css/account.css">
     <link rel="stylesheet" href="./css/controls.css">
 </head>
 <body class="site-background">
+    <script>
+        try {
+            if (performance.getEntriesByType('navigation')[0]?.type === 'reload' &&
+                sessionStorage.getItem('yougo-home-mode') === 'food') {
+                document.body.classList.add('food-mode','food-starting');
+            }
+        } catch { /* Storage may be unavailable. */ }
+    </script>
     <header>
         <div class="page-header-inner brand">
-            <div class="brand-label"><img src="./images/頭像-01.png" alt="" width="28" height="28">魚你同行</div>
+            <div class="brand-label"><img src="./images/頭像-01.png" alt="" width="28" height="28"><span>魚你同行</span></div>
+            <nav class="home-switch" aria-label="主要功能">
+                <button type="button" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8q0-2 2-2h14q2 0 2 2v10q0 2-2 2H5q-2 0-2-2ZM9 6V3h6v3M8 7v12M16 7v12"/></svg><span>我的</span>旅程</button>
+                <button type="button" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v6q0 3 4 3t4-3V3M7 3v18M20 21V3q-5 3-5 11h5"/></svg>美食<span>口袋名單</span></button>
+            </nav>
             <button id="account-button" class="header-action ui-control ui-small ui-square ui-icon-16 account-icon" aria-controls="account-menu" type="button" aria-label="登入／註冊" title="登入／註冊" hidden>
                 <i class="fa-solid fa-user" aria-hidden="true"></i>
             </button>
@@ -84,6 +96,14 @@
                     <span class="create-trip-label">新增旅程</span>
                 </button>
             </div>
+            <div class="trip-banner-content food-only">
+                <h2 id="food-title">探索<span>下一頓美食</span></h2>
+                <p>收藏想吃的餐廳，記下每一口好味道。</p>
+                <button id="food-add" class="ui-control ui-large create-trip" type="button" aria-label="新增美食" title="新增美食">
+                    <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                    <span class="create-trip-label">新增美食</span>
+                </button>
+            </div>
         </section>
         <div class="trip-list-search">
             <form id="trip-search-form" class="trip-search-glass" role="search" aria-label="搜尋旅程">
@@ -91,6 +111,17 @@
                 <input id="trip-search" type="search" aria-label="搜尋旅程名稱或日期" placeholder="搜尋旅程名稱或日期" autocomplete="off" aria-controls="trips shared-trips explore-trips">
                 <button type="button" id="clear-trip-search" aria-label="清除搜尋" hidden><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
             </form>
+            <div class="trip-search-glass food-only" role="search">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input id="food-query" type="search" placeholder="搜尋餐廳名稱或地址" aria-label="搜尋餐廳名稱或地址">
+                <button id="food-clear" aria-label="清除搜尋" hidden>✕</button>
+                <button type="button" id="food-toggle" aria-label="篩選與排序" title="篩選與排序" aria-controls="food-filters" aria-expanded="false">
+                    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                        <path d="M3 6h3m5 0h10M3 12h10m5 0h3M3 18h5m5 0h8"/>
+                        <circle cx="8.5" cy="6" r="2.4"/><circle cx="15.5" cy="12" r="2.4"/><circle cx="10.5" cy="18" r="2.4"/>
+                    </svg>
+                </button>
+            </div>
             <p id="trip-search-status" class="trip-section-empty" role="status" hidden></p>
         </div>
         <!-- Heading icons: Font Awesome Free 6.4.0 by Fonticons, CC BY 4.0 (https://fontawesome.com/license/free). -->
@@ -125,7 +156,87 @@
             <p id="explore-trips-empty" class="trip-section-empty" hidden>目前沒有公開旅程。</p>
         </section>
         <a id="live-trip-site" href="https://fish550212.github.io/travel/" hidden>開啟正式版</a>
+        <section class="food-only" id="food-panel">
+            <div id="food-filters" hidden class="food-filters" role="group" aria-label="美食篩選與排序">
+                <select id="food-type" class="ui-field ui-control ui-small" aria-label="料理類型"><option value="">全部類型</option></select>
+                <select id="food-status" class="ui-field ui-control ui-small" aria-label="用餐紀錄"><option value="">全部</option><option>沒吃過</option><option>吃過</option></select>
+                <select id="food-order" class="ui-field ui-control ui-small" aria-label="新增順序"><option value="new">最新加入</option><option value="old">最早加入</option></select>
+            </div>
+            <div id="food-chips" role="group" aria-label="快速篩選料理類型"></div>
+            <div class="food-tools">
+                <h1><svg class="trip-heading-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v6q0 3 4 3t4-3V3M7 3v18M20 21V3q-5 3-5 11h5"/></svg>美食口袋名單</h1>
+                <button id="food-layout" class="ui-control ui-small ui-square" aria-label="切換列表" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h1M9 5h11M4 12h1M9 12h11M4 19h1M9 19h11"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></button>
+            </div>
+            <p id="food-message" role="status"></p>
+            <div id="food-cards"></div>
+            <button id="food-more" type="button" class="ui-control ui-large ui-filter" aria-controls="food-cards" hidden>載入更多美食</button>
+        </section>
     </main>
+    <dialog id="food-info" class="remove-dialog" aria-labelledby="food-info-name">
+        <div class="dialog-layout">
+            <button type="button" id="food-close" aria-label="關閉" title="關閉">✕</button>
+            <div class="dialog-body" id="food-info-content"></div>
+            <div class="dialog-actions">
+                <a id="food-map" class="ui-control ui-large dialog-button dialog-button-primary" target="_blank" rel="noopener noreferrer">Google Maps</a>
+                <button type="button" id="food-edit" title="編輯" aria-label="編輯" class="ui-square ui-control ui-large dialog-button ui-action-edit"><span aria-hidden="true"></span></button>
+                <button type="button" id="food-remove" title="刪除" aria-label="刪除" class="ui-square ui-control ui-large dialog-button ui-action-delete"><span aria-hidden="true"></span></button>
+            </div>
+        </div>
+    </dialog>
+    <dialog id="food-dialog" class="remove-dialog" aria-labelledby="food-heading">
+        <form id="food-form" class="dialog-layout">
+            <h2 id="food-heading" tabindex="-1" autofocus>新增美食</h2>
+            <div class="dialog-body dialog-fields account-fields">
+                <p role="alert" id="food-error"></p>
+                <div>
+                    <label for="food-link">Google 地圖網址</label>
+                    <div class="food-row food-lookup">
+                        <input id="food-link" class="ui-control ui-large ui-field" name="mapUrl" type="url" pattern="https://.+" maxlength="2000" placeholder="貼上 Google 地圖網址" enterkeyhint="search">
+                        <button type="button" id="food-paste" title="貼上 Google 地圖網址" aria-label="貼上 Google 地圖網址" class="ui-control ui-large ui-square dialog-button ui-action-edit"><span aria-hidden="true"></span></button>
+                        <button type="button" id="food-lookup" title="查詢 Google 地圖網址" aria-label="查詢 Google 地圖網址" class="ui-control ui-large ui-square dialog-button dialog-button-primary"><span aria-hidden="true"></span></button>
+                    </div>
+                    <small id="food-hint" role="status"></small>
+                </div>
+                <label><span><span class="food-required" aria-hidden="true">* </span>餐廳名稱</span><input placeholder="輸入餐廳名稱" class="ui-control ui-large ui-field" name="restaurant" required maxlength="100" pattern=".*\S.*"></label>
+                <label>地址<input class="ui-control ui-large ui-field" name="address" placeholder="輸入餐廳地址" maxlength="300"></label>
+                <div class="food-row">
+                    <label>縣市<select class="ui-control ui-large ui-field" name="city"></select></label>
+                    <label>行政區<select class="ui-control ui-large ui-field" name="area"></select></label>
+                </div>
+                <label>料理類型<select class="ui-control ui-large ui-field" name="category"></select></label>
+                <div class="food-row">
+                    <label>評分（滿分 5）<input class="ui-control ui-large ui-field" name="rating" placeholder="0 – 5" inputmode="decimal" type="number" min="0" max="5" step="0.1"></label>
+                    <label>用餐紀錄<select class="ui-control ui-large ui-field" name="status"><option>沒吃過</option><option>吃過</option></select></label>
+                </div>
+                <label>營業時間<textarea class="ui-field" name="hours" placeholder="例如週一至週五 11:00–20:00" maxlength="1000" rows="2"></textarea></label>
+                <div class="food-upload">
+                    <span>餐廳圖片</span>
+                    <input type="file" id="food-file" accept="image/jpeg,image/png,image/webp" hidden>
+                    <button type="button" id="food-pick" class="ui-control ui-large dialog-button ui-action-edit"><img id="food-preview" alt="餐廳照片預覽" hidden><span>選擇圖片</span></button>
+                    <button type="button" id="food-reset" class="ui-control ui-large dialog-button ui-action-edit" hidden>移除圖片</button>
+                    <small id="food-upload-status" role="status"></small>
+                </div>
+                <label>照片網址<input class="ui-control ui-large ui-field" name="photo" type="url" pattern="https://.+" placeholder="https://" maxlength="1500"></label>
+                <label>筆記<textarea class="ui-field" name="note" placeholder="記下推薦菜色或用餐心得" maxlength="1500" rows="2"></textarea></label>
+
+            </div>
+            <div class="dialog-actions">
+                <button type="button" id="food-delete" class="ui-control ui-large dialog-button ui-action-delete" hidden>刪除</button>
+                <button type="button" id="food-cancel" class="ui-control ui-large dialog-button ui-action-edit">取消</button>
+                <button type="submit" id="food-save" class="ui-control ui-large dialog-button dialog-button-primary">儲存</button>
+            </div>
+        </form>
+    </dialog>
+    <dialog id="food-confirm" class="remove-dialog" aria-labelledby="food-confirm-title" aria-describedby="food-confirm-message">
+        <form method="dialog" class="dialog-layout">
+            <h2 id="food-confirm-title">刪除美食</h2>
+            <div class="dialog-body"><p id="food-confirm-message"></p></div>
+            <div class="dialog-actions">
+                <button class="ui-control ui-large dialog-button ui-action-edit" value="cancel" autofocus>取消</button>
+                <button class="ui-control ui-large dialog-button ui-action-delete" value="delete">刪除</button>
+            </div>
+        </form>
+    </dialog>
     <dialog id="trip-settings-dialog" class="remove-dialog" aria-labelledby="trip-settings-title">
         <div class="dialog-layout">
             <h2 id="trip-settings-title" tabindex="-1" autofocus></h2>
@@ -359,6 +470,6 @@
         </form>
     </dialog>
     <script src="./js/account.js"></script>
-    <script src="./js/index.js"></script>
+    <script src="./js/index.js?v=food44"></script>
 </body>
 </html>

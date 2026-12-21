@@ -605,6 +605,7 @@ async function handleTripRequest(request, env, url, origin, github, includeExamp
   if (!env.DB) return json({error:'Storage unavailable'}, 503);
   const auth = github ? null : await currentAccountSession(request, env.DB);
   const account = auth?.record.account ?? null;
+  if (url.pathname === '/api/food') return foodRequest(request,env.DB,account,url,origin);
   if (url.pathname === '/api/maps-preview') {
     if (request.method !== 'GET') return json({error:'Method not allowed'}, 405);
     if (!account) return json({error:'Sign-in required'}, 401);
@@ -927,4 +928,64 @@ async function handleTripRequest(request, env, url, origin, github, includeExamp
     .bind(payload,user,data.revision,account.id,account.id).run();
   if (!result.meta.changes) return json({error:'Conflict'}, 409);
   return json({revision:data.revision + 1});
+}
+
+async function foodRequest(request,db,account,url,origin) {
+    if (!account) return json({error:'Sign-in required'},401)
+    const key='food:'+account.id
+    const imageKey = id => 'food-image:'+account.id+':'+id
+    const imageRef = /^photo:[a-f0-9-]{36}$/
+    if (request.method==='GET' && url.searchParams.has('photo')) {
+      const id = url.searchParams.get('photo')
+      if (!imageRef.test('photo:'+id)) return json({error:'Not found'},404)
+      const row = await db.prepare('SELECT payload FROM itineraries WHERE id=?').bind(imageKey(id)).first()
+      if (!row) return json({error:'Not found'},404)
+      const bytes = Uint8Array.from(atob(JSON.parse(row.payload).jpeg),c=>c.charCodeAt(0))
+      return new Response(bytes,{headers:{'Content-Type':'image/jpeg','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})
+    }
+    if(request.method==='GET'){
+      const row=await db.prepare('SELECT payload, revision FROM itineraries WHERE id = ?').bind(key).first()
+      return json({cityField:true,owner:account.id,items:row?JSON.parse(row.payload).items:[],revision:row?.revision??0})
+    }
+    if(request.method!=='PUT') return json({error:'Method not allowed'},405)
+    if(origin!==url.origin) return json({error:'Invalid origin'},403)
+    const data=await request.json().catch(()=>null)
+    const invalid=()=>json({error:'Invalid food list'},400)
+    if(data?.owner!==account.id || !Number.isSafeInteger(data.revision) || data.revision<0 ||
+       !Array.isArray(data.items) || data.items.length>2000) return invalid()
+    const limits={restaurant:100,address:300,area:40,category:40,rating:6,status:3,hours:1000,photo:1500,note:1500}
+    const current = await db.prepare('SELECT payload, revision FROM itineraries WHERE id=?').bind(key).first()
+    if ((current?.revision ?? 0)!==data.revision) return json({error:'Conflict'},409)
+    const before = new Set((current ? JSON.parse(current.payload).items : []).map(i=>i.photo).filter(v=>imageRef.test(v)))
+    let upload, photo
+    for(const item of data.items){
+      if (typeof item?.photo==='string' && item.photo.startsWith('data:image/jpeg;base64,')) {
+        if (upload || item.photo.length>900000) return invalid()
+        upload = item.photo.slice(23)
+        if (!/^\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(upload) || upload.length%4) return invalid()
+        photo = item.photo = 'photo:'+crypto.randomUUID()
+      }
+      if(!item || Object.keys(item).some(k => k !== 'mapUrl' && k !== 'city' && !Object.hasOwn(limits,k)) ||
+        (item.city !== undefined && (typeof item.city !== 'string' || item.city.length > 20)) ||
+        (item.mapUrl !== undefined && (typeof item.mapUrl !== 'string' || item.mapUrl.length > 2000 ||
+          (item.mapUrl && !item.mapUrl.startsWith('https://')))) ||
+        Object.entries(limits).some(([k,n])=>typeof item[k]!=='string'||item[k].length>n) ||
+        !item.restaurant.trim() || !['吃過','沒吃過'].includes(item.status) ||
+        (item.photo && item.photo!==photo && !before.has(item.photo) && !item.photo.startsWith('https://')) ||
+        !(Number(item.rating)>=0 && Number(item.rating)<=5)) return invalid()
+    }
+    const payload=JSON.stringify({items:data.items})
+    if(new TextEncoder().encode(payload).length>1800000) return json({error:'List too large'},413)
+    const discard = ref => db.prepare('DELETE FROM itineraries WHERE id=?').bind(imageKey(ref.slice(6))).run()
+    if (upload) await db.prepare('INSERT INTO itineraries (id,payload) VALUES (?,?)').bind(imageKey(photo.slice(6)),JSON.stringify({jpeg:upload})).run()
+    const result=data.revision===0
+      ? await db.prepare('INSERT OR IGNORE INTO itineraries (id,payload,revision) VALUES (?,?,1)').bind(key,payload).run()
+      : await db.prepare('UPDATE itineraries SET payload=?, revision=revision+1 WHERE id=? AND revision=?').bind(payload,key,data.revision).run()
+    if (!result.meta.changes) {
+      if (photo) await discard(photo)
+      return json({error:'Conflict'},409)
+    }
+    for (const item of data.items) before.delete(item.photo)
+    for (const ref of before) await discard(ref)
+    return json({revision:data.revision+1,photo})
 }
